@@ -59,9 +59,12 @@ async function Desk({ searchParams }: { searchParams: Promise<{ building?: strin
               <li key={g.token} className="space-y-3 rounded-2xl bg-card p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <p className="font-medium">{g.guestName}</p>
+                    <Link href={`/desk/attempts/${g.id}`} className="font-medium underline-offset-4 hover:underline">
+                      {g.guestName}
+                    </Link>
                     <MonoLabel>
                       {g.reservationRef} · attempt {g.attemptNumber}
+                      {g.attemptNumber > 1 ? " · history and every answer →" : " · every answer →"}
                     </MonoLabel>
                   </div>
                   {g.status === "submitted" ? (

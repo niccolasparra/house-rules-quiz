@@ -9,7 +9,7 @@ flowchart LR
   fetch -.->|"same hash"| reuse["run outcome = reused"]
   rv --> run[("generation_runs<br/>provider, tokens, verifier,<br/>outcome, cost")]
   run -->|"generate → validate → verify"| qs[("questions<br/>approved / review / rejected,<br/>source_quote, verdict")]
-  qs -->|"approved only: 8 drawn (2-3 multi),<br/>ordered by risk, weights 1..8"| att[("attempts<br/>question_ids, weights,<br/>rule_version_id")]
+  qs -->|"approved only: 8 drawn (2-3 multi),<br/>ordered by risk, weights 1.1^i"| att[("attempts<br/>question_ids, weights,<br/>rule_version_id")]
   att -->|"PUT per question"| ans[("answers<br/>selected_indices, score")]
   ans -->|"submit: score + pass rule"| att
   att -->|"retake: new attempt,<br/>previous_attempt_id"| att

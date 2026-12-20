@@ -240,3 +240,38 @@ describe("bank generation persistence", () => {
     expect(attempt.servedFromFallback).toBe(true);
   });
 });
+
+describe("front-desk history", () => {
+  it("attempt detail lists what the guest saw, their answers, the key and the rules/bank it was graded on", async () => {
+    const { attemptDetail } = await import("./history");
+    const first = await createAttempt(db, guest, seededRng(3));
+    const view = getAttemptView(db, first.token);
+    saveAnswer(db, first.token, view.questions[0].id, [0]);
+    submitAttempt(db, first.token);
+    const second = retakeAttempt(db, first.token);
+
+    const d = attemptDetail(db, first.id);
+    expect(d.questions.map((q) => q.id)).toEqual(first.questionIds);
+    expect(d.questions[0].selectedIndices).toEqual([0]);
+    expect(d.questions[1].selectedIndices).toEqual([]);
+    expect(d.questions.every((q) => q.score !== null && q.correctIndices.length > 0 && q.sourceQuote.length > 0)).toBe(true);
+    expect(d.questions.map((q) => q.weight)).toEqual(first.weights);
+    expect(d.rules.id).toBe(first.ruleVersionId);
+    expect(d.bank?.runId).toBe(keyOf(first.questionIds[0]).generationRunId);
+    expect(d.history.map((h) => [h.id, h.kind])).toEqual([
+      [first.id, "first attempt"],
+      [second.id, "retake"],
+    ]);
+  });
+
+  it("building history marks the rules version and run serving guests", async () => {
+    const { buildingHistory } = await import("./history");
+    await generateBank(db, "harbor-lofts", deps); // same rules: a reused run
+    const h = await buildingHistory(db, "harbor-lofts");
+    expect(h.versions).toHaveLength(1);
+    expect(h.versions[0].active).toBe(true);
+    expect(h.runs.length).toBeGreaterThanOrEqual(2);
+    expect(h.runs.filter((r) => r.active)).toHaveLength(1);
+    expect(h.runs.find((r) => r.active)?.outcome).not.toBe("reused");
+  });
+});

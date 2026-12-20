@@ -69,7 +69,10 @@ async function Bank({ params }: { params: Promise<{ slug: string }> }) {
             <p className="text-sm text-error">Guests are being served an older bank: the newest rules failed to generate.</p>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3">
+          <Link href={`/desk/history/${bank.building.slug}`} className="text-sm text-ink-2 hover:text-ink">
+            Rules and bank history →
+          </Link>
           <GenerateButton slug={bank.building.slug} force label="Regenerate" />
         </div>
       </div>
