@@ -37,7 +37,7 @@ export function deterministicVerdict(c: Candidate, markdown: string): { caught: 
   return r ? { caught: true, reason: r.rejectionReason } : { caught: false, reason: null };
 }
 
-export type LlmVerdict = { caught: boolean; status: string; verdict: string; confidence: number };
+export type LlmVerdict = { caught: boolean; status: string; verdict: string; confidence: number; detail?: string };
 
 /**
  * LLM layer on every case of one building in one batch (the same batching the pipeline uses).
@@ -59,7 +59,7 @@ export async function llmVerdicts(
   cases.forEach((c, i) => {
     const r = out.results[i];
     const status = statusFromVerdict(r);
-    verdicts.set(c.id, { caught: status !== "approved", status, verdict: r.verdict, confidence: r.confidence });
+    verdicts.set(c.id, { caught: status !== "approved", status, verdict: r.verdict, confidence: r.confidence, detail: r.detail });
   });
   return { verdicts, model: out.model ?? null, independent: out.independent ?? null, unavailable: Boolean(out.unavailable) };
 }

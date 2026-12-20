@@ -300,3 +300,27 @@ now does this itself).
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 6A — Per-option verification
+
+**Asked:** the verifier evaluates each option as a separate claim and the result must match the answer key,
+plus a check that the quote supports the marked answer; re-run the eval. Timebox 30 min.
+
+**Produced:**
+- New verify prompt: the model gets stem, options and quote but **not** the answer key (so it cannot anchor
+  on it). Per question it returns `options: ["true"|"false"|"unclear" × 4]` and `quoteEstablishes: number[]`
+  (options the quote alone shows to be true).
+- `verdictFromJudgment` (pure): supported only if every option matches the key and the quote establishes every
+  marked option; a definite disagreement → `not_supported` with a readable detail ("C is marked wrong but the
+  rules say it is true"); only "unclear" → `ambiguous` (review). The detail is stored as the rejection detail.
+- Tests rewritten for the new format, plus 5 for `verdictFromJudgment` and one asserting the key never reaches
+  the prompt.
+
+**Result:** eval 12/12 caught (v1: 8/12), 0/4 false alarms. Live Harbor pipeline: 16/16 real questions
+approved, no false alarms. Requests: Groq 3, Gemini 1.
+
+**Caveat (mine):** the eval cases were written by the same assistant that designed the check; a fair test
+needs corruptions written by someone else.
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->

@@ -246,7 +246,7 @@ async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
           ? null
           : out.unavailable
             ? "Verifier unavailable: kept for review, never served"
-            : `Verifier: ${r.verdict} (confidence ${r.confidence.toFixed(2)})`,
+            : `Verifier: ${r.verdict}${r.detail ? `: ${r.detail}` : ` (confidence ${r.confidence.toFixed(2)})`}`,
       verifierVerdict: ctx.deps.verifier.name === "none" ? null : r.verdict,
       verifierConfidence: ctx.deps.verifier.name === "none" ? null : r.confidence,
     });

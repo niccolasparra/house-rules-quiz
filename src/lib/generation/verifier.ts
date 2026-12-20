@@ -11,7 +11,12 @@ import {
   type VerifierVerdict,
 } from "./types";
 
-export type VerifierResult = { verdict: VerifierVerdict; confidence: number };
+export type VerifierResult = {
+  verdict: VerifierVerdict;
+  confidence: number;
+  /** Why, when the verdict is not "supported" (per-option disagreements, quote problems). */
+  detail?: string;
+};
 
 export interface Verifier {
   readonly name: "none" | "llm";
@@ -58,15 +63,44 @@ export const noneVerifier: Verifier = {
   },
 };
 
-const verifySchema = z.object({
+export type OptionJudgment = "true" | "false" | "unclear";
+export type QuestionJudgment = { options: OptionJudgment[]; quoteEstablishes: number[] };
+
+/** The model never sees the answer key, so the judgments are compared with it here. */
+const judgmentSchema = z.object({
   results: z.array(
     z.object({
       index: z.number().int(),
-      verdict: z.enum(["supported", "not_supported", "ambiguous"]),
-      confidence: z.number(),
+      options: z.array(z.enum(["true", "false", "unclear"])),
+      quoteEstablishes: z.array(z.number().int()),
     }),
   ),
 });
+
+const LETTER = ["A", "B", "C", "D"];
+
+/**
+ * Per-option verification. A question is supported only when, option by option, the model's
+ * true/false judgment matches the answer key AND the source quote on its own establishes every
+ * marked option. Any definite disagreement → not_supported; only "unclear" judgments → ambiguous.
+ */
+export function verdictFromJudgment(c: Pick<Candidate, "options" | "correctIndices">, j: QuestionJudgment): VerifierResult {
+  const problems: string[] = [];
+  let unclear = 0;
+  c.options.forEach((_, i) => {
+    const marked = c.correctIndices.includes(i);
+    const judged = j.options[i] ?? "unclear";
+    if (judged === "unclear") unclear++;
+    else if (marked && judged === "false") problems.push(`${LETTER[i]} is marked correct but the rules say it is false`);
+    else if (!marked && judged === "true") problems.push(`${LETTER[i]} is marked wrong but the rules say it is true`);
+    if (marked && judged !== "false" && !j.quoteEstablishes.includes(i)) {
+      problems.push(`the quote does not establish ${LETTER[i]}`);
+    }
+  });
+  if (problems.length > 0) return { verdict: "not_supported", confidence: 1, detail: problems.join("; ") };
+  if (unclear > 0) return { verdict: "ambiguous", confidence: 0.5, detail: `${unclear} option(s) unclear in the rules` };
+  return { verdict: "supported", confidence: 1 };
+}
 
 export type VerifierModel = {
   label: string;
@@ -76,8 +110,9 @@ export type VerifierModel = {
 };
 
 /**
- * Second opinion from a model: does the quote support the marked answer, and is any
- * distractor also true? One batched call for the whole bank (free tiers are rate limited).
+ * Second opinion from a model, per option: each option is judged true/false against the rules without
+ * showing the answer key, and the quote is checked on its own; `verdictFromJudgment` compares both with
+ * the key. One batched call for the whole bank (free tiers are rate limited).
  * Independence first: models from a provider OTHER than the one that generated the questions are
  * tried first; the same provider is only a fallback, and the output says so (`independent: false`).
  * If every model fails, all questions become "ambiguous" (→ review), never approved.
@@ -95,7 +130,6 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
         index,
         stem: q.stem,
         options: q.options,
-        markedCorrect: q.correctIndices,
         sourceQuote: q.sourceQuote,
       }));
       let usage: TokenCounts | undefined;
@@ -109,21 +143,21 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
             model,
             system: VERIFY_SYSTEM,
             prompt: verifyPrompt(markdown, JSON.stringify(payload, null, 1)),
-            output: Output.object({ schema: verifySchema }),
+            output: Output.object({ schema: judgmentSchema }),
             abortSignal: signal,
             maxRetries: 0,
-            // ~30 tokens per verdict + some reasoning. Kept low because Groq's free tier counts
-            // input (~4K here) + max output against 8K tokens/minute.
-            maxOutputTokens: 2_000,
+            // ~40 tokens per question + some reasoning. Kept low because Groq's free tier counts
+            // input (~4.5K here) + max output against 8K tokens/minute.
+            maxOutputTokens: 2_500,
             temperature: 0,
             providerOptions,
           });
           usage = addTokens(usage ?? ZERO_TOKENS, tokensFrom(result.usage));
           const byIndex = new Map(result.output.results.map((r) => [r.index, r]));
-          const results = questions.map((_, i): VerifierResult => {
+          const results = questions.map((q, i): VerifierResult => {
             const r = byIndex.get(i);
-            if (!r) return { verdict: "ambiguous", confidence: 0 };
-            return { verdict: r.verdict, confidence: Math.min(1, Math.max(0, r.confidence)) };
+            if (!r) return { verdict: "ambiguous", confidence: 0, detail: "No judgment returned for this question" };
+            return verdictFromJudgment(q, r);
           });
           return { results, usage, model: label, independent };
         } catch (err) {

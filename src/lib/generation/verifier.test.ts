@@ -6,10 +6,58 @@ import { runPipeline } from "./pipeline";
 import { mockGenerator } from "./providers";
 import { HARBOR_URL, fakeFetch, fixture, silent, textResult } from "./test-helpers";
 import type { Candidate } from "./types";
-import { llmVerifier, statusFromVerdict } from "./verifier";
+import { validateCandidates } from "./validate";
+import { llmVerifier, statusFromVerdict, verdictFromJudgment, type QuestionJudgment } from "./verifier";
 
 const harbor = fixture("house-rules-harbor-lofts.md");
 const qs = harborFixture.questions.slice(0, 3) as Candidate[];
+/** What the pipeline sends the verifier for the Harbor mock fixture, in order. */
+const passed = validateCandidates(harborFixture.questions, harbor).passed;
+
+/** A judgment that agrees with the answer key. */
+const agreeing = (q: Candidate): QuestionJudgment => ({
+  options: q.options.map((_, i) => (q.correctIndices.includes(i) ? "true" : "false")),
+  quoteEstablishes: q.correctIndices,
+});
+const response = (questions: readonly Candidate[], tweak: (j: QuestionJudgment, i: number) => QuestionJudgment = (j) => j) =>
+  textResult(JSON.stringify({ results: questions.map((q, index) => ({ index, ...tweak(agreeing(q), index) })) }));
+
+describe("per-option verdicts", () => {
+  const single = { options: ["a", "b", "c", "d"], correctIndices: [1] };
+  const multi = { options: ["a", "b", "c", "d"], correctIndices: [0, 2] };
+  const j = (options: string, quoteEstablishes: number[]): QuestionJudgment => ({
+    options: options.split("").map((x) => (x === "T" ? "true" : x === "F" ? "false" : "unclear")),
+    quoteEstablishes,
+  });
+
+  it("supported only when every option matches the key and the quote establishes the marked ones", () => {
+    expect(verdictFromJudgment(single, j("FTFF", [1]))).toEqual({ verdict: "supported", confidence: 1 });
+    expect(verdictFromJudgment(multi, j("TFTF", [0, 2])).verdict).toBe("supported");
+  });
+
+  it("wrong key: marked option judged false", () => {
+    const r = verdictFromJudgment(single, j("TFFF", [0]));
+    expect(r.verdict).toBe("not_supported");
+    expect(r.detail).toMatch(/B is marked correct but the rules say it is false/);
+  });
+
+  it("true distractor: unmarked option judged true", () => {
+    const r = verdictFromJudgment(multi, j("TFTT", [0, 2]));
+    expect(r.verdict).toBe("not_supported");
+    expect(r.detail).toMatch(/D is marked wrong but the rules say it is true/);
+  });
+
+  it("quote from elsewhere: right answer, but the quote does not establish it", () => {
+    const r = verdictFromJudgment(single, j("FTFF", []));
+    expect(r.verdict).toBe("not_supported");
+    expect(r.detail).toMatch(/quote does not establish B/);
+  });
+
+  it("only 'unclear' judgments → ambiguous (review); missing judgments count as unclear", () => {
+    expect(verdictFromJudgment(single, j("FT?F", [1])).verdict).toBe("ambiguous");
+    expect(verdictFromJudgment(single, { options: ["false", "true"], quoteEstablishes: [1] }).verdict).toBe("ambiguous");
+  });
+});
 
 describe("statusFromVerdict thresholds", () => {
   it.each([
@@ -27,24 +75,22 @@ describe("statusFromVerdict thresholds", () => {
 });
 
 describe("llm verifier", () => {
-  it("maps results by index and treats missing ones as ambiguous", async () => {
+  it("never shows the answer key, compares judgments with it, and treats missing results as ambiguous", async () => {
     const model = new MockLanguageModelV4({
       doGenerate: textResult(
         JSON.stringify({
           results: [
-            { index: 0, verdict: "supported", confidence: 0.97 },
-            { index: 1, verdict: "not_supported", confidence: 0.8 },
+            { index: 0, ...agreeing(qs[0]) },
+            { index: 1, ...agreeing(qs[1]), options: agreeing(qs[1]).options.map((o) => (o === "true" ? "false" : "true")) },
           ],
         }),
       ),
     });
     const { results: out, usage } = await llmVerifier([{ label: "m", provider: "google", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
     expect(usage?.total).toBe(200);
-    expect(out).toEqual([
-      { verdict: "supported", confidence: 0.97 },
-      { verdict: "not_supported", confidence: 0.8 },
-      { verdict: "ambiguous", confidence: 0 },
-    ]);
+    expect(out.map((r) => r.verdict)).toEqual(["supported", "not_supported", "ambiguous"]);
+    const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(prompt).not.toMatch(/correctIndices|markedCorrect/);
   });
 
   it("a failing verifier sends everything to review, never to approved", async () => {
@@ -61,7 +107,7 @@ describe("llm verifier", () => {
       },
     });
     const ok = new MockLanguageModelV4({
-      doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+      doGenerate: response(qs),
     });
     const out = await llmVerifier(
       [
@@ -77,7 +123,7 @@ describe("llm verifier", () => {
   it("prefers a provider other than the generator's, and records independence", async () => {
     const answer = () =>
       new MockLanguageModelV4({
-        doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+        doGenerate: response(qs),
       });
     const google = answer();
     const groq = answer();
@@ -100,7 +146,7 @@ describe("llm verifier", () => {
       },
     });
     const same = new MockLanguageModelV4({
-      doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+      doGenerate: response(qs),
     });
     const out = await llmVerifier(
       [
@@ -114,9 +160,7 @@ describe("llm verifier", () => {
 
   it("in the pipeline: the run records verifierIndependent", async () => {
     const groqVerifier = new MockLanguageModelV4({
-      doGenerate: textResult(
-        JSON.stringify({ results: Array.from({ length: 19 }, (_, index) => ({ index, verdict: "supported", confidence: 0.95 })) }),
-      ),
+      doGenerate: response(passed),
     });
     const r = await runPipeline(
       { rulesUrl: HARBOR_URL },
@@ -153,15 +197,8 @@ describe("llm verifier", () => {
 
   it("in the pipeline: review questions are kept out of the approved bank", async () => {
     const model = new MockLanguageModelV4({
-      doGenerate: textResult(
-        JSON.stringify({
-          results: Array.from({ length: 19 }, (_, index) => ({
-            index,
-            verdict: index < 2 ? "ambiguous" : "supported",
-            confidence: 0.95,
-          })),
-        }),
-      ),
+      // The first two questions get one "unclear" option → ambiguous → review.
+      doGenerate: response(passed, (j, i) => (i < 2 ? { ...j, options: ["unclear", ...j.options.slice(1)] } : j)),
     });
     const r = await runPipeline(
       { rulesUrl: HARBOR_URL },

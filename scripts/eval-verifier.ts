@@ -42,7 +42,7 @@ async function main() {
   const controls = cases.filter((c) => c.corruption === "none_control");
   const llmCell = (id: string) => {
     const v = llm.get(id);
-    return v ? `${v.caught ? "**caught**" : "missed"} (${v.verdict} ${v.confidence.toFixed(2)})` : "not run";
+    return v ? `${v.caught ? "**caught**" : "missed"} (${v.detail ?? v.verdict})` : "not run";
   };
   const detCell = (id: string) => {
     const d = det.get(id)!;

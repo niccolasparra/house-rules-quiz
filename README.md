@@ -93,26 +93,31 @@ VERIFIER=llm            # optional: second-opinion check by the other provider
 The eval set is small (16 cases): it is a sanity check of what each layer can and cannot see, not a
 benchmark. `npm run eval:verifier` runs 12 deliberately corrupted questions from both buildings, plus 4 clean controls,
 through each layer on its own (`fixtures/eval/corrupted-questions.json`; full per-case report in
-[`docs/eval-verifier.md`](docs/eval-verifier.md)). Live run, Gemini as `LLM_PROVIDER`, so Groq
-`openai/gpt-oss-120b` verified (independent), one batched call per building:
+[`docs/eval-verifier.md`](docs/eval-verifier.md)). Live runs with Gemini as `LLM_PROVIDER`, so Groq
+`openai/gpt-oss-120b` verified (independent), one batched call per building.
 
-| Corruption | Cases | Deterministic validation | LLM verifier (independent) | Jev |
-| --- | --- | --- | --- | --- |
-| Changed price | 3 | 3 | 3 | not built |
-| Changed time | 2 | 2 | 2 | not built |
-| Wrong option marked correct | 2 | 0 | 2 | not built |
-| Changed condition, same numbers | 1 | 0 | 1 | not built |
-| True distractor marked wrong | 2 | 0 | 0 | not built |
-| Quote from the wrong section | 2 | 0 | 0 | not built |
-| **Total caught** | **12** | **5** | **8** | — |
-| False alarms on 4 clean controls | | 0 | 0 | — |
+The LLM verifier is per-option: it never sees the answer key. It judges each of the 4 options true or false
+against the rules, and says which options the source quote alone establishes; code then compares both with the
+key. The first version asked one question per item ("is the marked answer supported?") and is kept here for
+comparison:
 
-Reading: validation catches every changed number, for free, before any model is asked. The independent
-verifier adds what numbers cannot show (3 of the 7 that passed validation: wrong keys and a changed
-condition). Neither catches a true option marked wrong or a real quote that does not support the answer.
-The verifier prompt asks whether the *marked* answers are supported, never whether the *unmarked* ones are
-false or whether the quote itself supports the answer. Those two checks are the next prompt change (or Jev's
-job). 4 of 12 corrupted questions would still reach guests with both layers on.
+| Corruption | Cases | Deterministic validation | LLM verifier v1 (marked answer) | LLM verifier v2 (per option) | Jev |
+| --- | --- | --- | --- | --- | --- |
+| Changed price | 3 | 3 | 3 | 3 | not built |
+| Changed time | 2 | 2 | 2 | 2 | not built |
+| Wrong option marked correct | 2 | 0 | 2 | 2 | not built |
+| Changed condition, same numbers | 1 | 0 | 1 | 1 | not built |
+| True distractor marked wrong | 2 | 0 | 0 | 2 | not built |
+| Quote from the wrong section | 2 | 0 | 0 | 2 | not built |
+| **Total caught (of 12)** | | **5** | **8** | **12** | — |
+| False alarms on 4 clean controls | | 0 | 0 | 0 | — |
+
+Reading: validation catches every changed number for free, before any model is asked. The per-option verifier
+catches the rest of this set, including the two blind spots of v1, because a true distractor and a quote that
+does not establish the answer become plain comparisons instead of something the model has to volunteer. On a
+live Harbor generation it approved all 16 real questions (no false alarms there either; it cannot tell us about
+errors none of us planted). Caveats: I wrote these cases knowing the design, there are only 4 clean controls, and
+the verifier is still one model's judgment. It is opt-in (`VERIFIER=llm`) and costs one request per generation.
 
 ## NOT BUILT
 
