@@ -1,5 +1,29 @@
 # Data model
 
+## Data flow
+
+```mermaid
+flowchart LR
+  gist[("Gist<br/>raw Markdown")] -->|"fetchRules: http(s), 200,<br/>size + not-HTML checks"| fetch["fetch + sha256"]
+  fetch -->|"new hash only"| rv[("rule_versions<br/>content_hash, markdown, fetched_at")]
+  fetch -.->|"same hash"| reuse["run outcome = reused"]
+  rv --> run[("generation_runs<br/>provider, tokens, verifier,<br/>outcome, cost")]
+  run -->|"generate → validate → verify"| qs[("questions<br/>approved / review / rejected,<br/>source_quote, verdict")]
+  qs -->|"approved only: 8 drawn,<br/>weighted by risk"| att[("attempts<br/>question_ids, weights,<br/>rule_version_id")]
+  att -->|"PUT per question"| ans[("answers<br/>selected_indices, score")]
+  ans -->|"submit: score + pass rule"| att
+  att -->|"retake: new attempt,<br/>previous_attempt_id"| att
+  att --> ins["insights<br/>first submitted attempt per guest;<br/>retakes separate"]
+  ans --> ins
+  qs --> ins
+```
+
+An attempt stores its own `question_ids`, `weights` and `rule_version_id`, so a later regeneration never
+changes what a guest saw or how they were graded. Reproduce the trace of one guest (create, answer, reload,
+submit, retake) and print the rows written to each table with `scripts/trace-guest.sh` against a running
+server.
+
+
 SQLite via Drizzle (`src/db/schema.ts`, migrations in `drizzle/`). Six tables:
 
 ```
