@@ -1,0 +1,269 @@
+{
+  "questions": [
+    {
+      "section": "Check-in and check-out",
+      "stem": "When does check-in open?",
+      "options": ["4:00 PM", "3:00 PM", "2:00 PM", "As soon as the unit has been cleaned"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Check-in opens at **4:00 PM**.",
+      "riskScore": 2,
+      "explanation": "Check-in opens at 4:00 PM; earlier only if the front desk confirms it in writing the same day."
+    },
+    {
+      "section": "Check-in and check-out",
+      "stem": "Which statements about late check-out are true?",
+      "options": [
+        "It costs $40 per hour",
+        "It must be requested before 8:00 PM the night before",
+        "It is free until 1:00 PM",
+        "It can be requested at the desk on the morning you leave"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Late check-out costs **$40 per hour** and must be requested before 8:00 PM the night before.",
+      "riskScore": 2,
+      "explanation": "Late check-out costs $40 per hour and must be requested before 8:00 PM the night before."
+    },
+    {
+      "section": "Check-in and check-out",
+      "stem": "When does your door code arrive by SMS?",
+      "options": ["Two hours before check-in", "24 hours before check-in", "When you reach the lobby", "On the morning of arrival"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Your door code arrives by SMS **two hours before check-in**.",
+      "riskScore": 2,
+      "explanation": "The door code arrives by SMS two hours before check-in and stops working at check-out time."
+    },
+    {
+      "section": "Check-in and check-out",
+      "stem": "A delivery driver needs to drop off a package. What should you do?",
+      "options": ["Use the lobby locker", "Give the driver your door code", "Prop the building door open", "Ask a neighbour to buzz them in"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Do not share it with delivery drivers; use the lobby locker instead.",
+      "riskScore": 2,
+      "explanation": "Never share your door code with delivery drivers; use the lobby locker instead."
+    },
+    {
+      "section": "Guests and visitors",
+      "stem": "Do children count toward the maximum occupancy on your booking?",
+      "options": ["Yes, children are included", "No, children under 12 are not counted", "Only children over 2 are counted", "Only on weekends"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "The maximum occupancy printed on your booking is the legal maximum for the unit, including children.",
+      "riskScore": 4,
+      "explanation": "The occupancy on your booking is the legal maximum for the unit, children included."
+    },
+    {
+      "section": "Guests and visitors",
+      "stem": "Which statements about visitors are correct?",
+      "options": [
+        "Visitors are welcome between 9:00 AM and 10:00 PM",
+        "Anyone staying past 10:00 PM must be registered at the front desk with an ID",
+        "Visitors may stay overnight without registering if they leave before 8:00 AM",
+        "Visitors are welcome at any hour as long as they are quiet"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Visitors are welcome between **9:00 AM and 10:00 PM**. Anyone staying past 10:00 PM counts as a guest and must be registered at the front desk with an ID.",
+      "riskScore": 4,
+      "explanation": "Visitors may come from 9:00 AM to 10:00 PM; anyone staying later counts as a guest and must register with an ID."
+    },
+    {
+      "section": "Guests and visitors",
+      "stem": "Where are parties and events allowed?",
+      "options": [
+        "Nowhere: not in any unit or on the roof terrace",
+        "On the roof terrace before 10:00 PM",
+        "In your unit if you tell the neighbours in advance",
+        "In the lobby with front desk approval"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Parties and events are not allowed in any unit or on the roof terrace.",
+      "riskScore": 5,
+      "explanation": "Parties and events are not allowed in any unit or on the roof terrace."
+    },
+    {
+      "section": "Noise",
+      "stem": "What are the building's quiet hours?",
+      "options": ["10:00 PM to 8:00 AM", "11:00 PM to 7:00 AM", "10:00 PM to 7:00 AM", "Midnight to 8:00 AM"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Quiet hours are **10:00 PM to 8:00 AM** every day.",
+      "riskScore": 4,
+      "explanation": "Quiet hours are 10:00 PM to 8:00 AM every day."
+    },
+    {
+      "section": "Noise",
+      "stem": "What happens after two noise complaints during one stay?",
+      "options": ["The stay ends without a refund", "You get a written warning", "You pay a $100 fine", "Nothing unless the police are called"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Two noise complaints in one stay end the stay without a refund.",
+      "riskScore": 5,
+      "explanation": "Two noise complaints in one stay end the stay without a refund."
+    },
+    {
+      "section": "Parking",
+      "stem": "Which statements about the garage parking are true?",
+      "options": [
+        "A spot must be booked in advance",
+        "It costs $18 per night",
+        "It is included in the reservation",
+        "You can take any free spot when you arrive"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "A spot must be booked in advance and costs **$18 per night**; it is not included in the reservation.",
+      "riskScore": 5,
+      "explanation": "Garage spots must be booked in advance, cost $18 per night and are not included in the reservation."
+    },
+    {
+      "section": "Parking",
+      "stem": "Which vehicles do not fit in the garage?",
+      "options": ["Vehicles taller than 2.0 m", "Vehicles taller than 2.5 m", "Vehicles longer than 5 m", "There is no size limit"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Vehicles taller than **2.0 m** do not fit in the garage.",
+      "riskScore": 3,
+      "explanation": "Vehicles taller than 2.0 m do not fit in the garage."
+    },
+    {
+      "section": "Parking",
+      "stem": "What happens to a car parked in the garage without a booking?",
+      "options": ["It is towed at the owner's expense", "It gets a warning sticker", "$18 is charged to your card", "Nothing, if a spot is free"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "A car parked in the garage without a booking is towed at the owner's expense.",
+      "riskScore": 5,
+      "explanation": "A car in the garage without a booking is towed at the owner's expense."
+    },
+    {
+      "section": "Parking",
+      "stem": "Which statements about street parking are correct?",
+      "options": [
+        "It is metered from 8:00 AM to 8:00 PM, Monday to Saturday",
+        "It is free on Sundays",
+        "It is free every day after 6:00 PM",
+        "It is metered on Sundays as well"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Street parking is metered from 8:00 AM to 8:00 PM, Monday to Saturday, and free on Sundays.",
+      "riskScore": 2,
+      "explanation": "Street parking is metered 8:00 AM to 8:00 PM Monday to Saturday and free on Sundays."
+    },
+    {
+      "section": "Smoking and pets",
+      "stem": "Which statements about smoking are true?",
+      "options": [
+        "Smoking and vaping are not allowed anywhere in the building, including balconies",
+        "The cleaning fee for smoking is $300",
+        "Vaping is allowed on balconies",
+        "Smoking is allowed on the roof terrace"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee for smoking is **$300**.",
+      "riskScore": 4,
+      "explanation": "No smoking or vaping anywhere in the building, balconies included; the cleaning fee is $300."
+    },
+    {
+      "section": "Smoking and pets",
+      "stem": "Can you bring a pet?",
+      "options": [
+        "Only registered service animals, with documentation sent before arrival",
+        "Small dogs under 10 kg are allowed",
+        "Cats are allowed for a cleaning fee",
+        "Any pet that stays off the furniture"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Pets are not allowed, except registered service animals with documentation sent before arrival.",
+      "riskScore": 4,
+      "explanation": "Pets are not allowed, except registered service animals with documentation sent before arrival."
+    },
+    {
+      "section": "Deposits and damages",
+      "stem": "Which statements about the security deposit are true?",
+      "options": [
+        "It is $250",
+        "It is released within 7 days after check-out if no damage is found",
+        "It is $500",
+        "It is paid in cash at check-in"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "A **$250 security deposit** is held on your card at check-in and released within **7 days** after check-out if no damage is found.",
+      "riskScore": 3,
+      "explanation": "A $250 deposit is held on your card and released within 7 days after check-out if there is no damage."
+    },
+    {
+      "section": "Deposits and damages",
+      "stem": "When should you report something that is already broken in the unit?",
+      "options": [
+        "On the day you arrive, using the link in your welcome message",
+        "Within 48 hours of arrival",
+        "At check-out",
+        "Only if it costs more than $100"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Report anything broken on the day you arrive using the link in your welcome message",
+      "riskScore": 3,
+      "explanation": "Report damage on arrival day via the welcome-message link; later reports are assumed to be your damage."
+    },
+    {
+      "section": "Trash and recycling",
+      "stem": "Where do glass and cardboard go?",
+      "options": ["The blue bins on level B1", "Down the trash chute", "Next to your door in the hallway", "The bin under the sink"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Glass and cardboard go to the blue bins on level B1, never in the chute.",
+      "riskScore": 1,
+      "explanation": "Glass and cardboard go to the blue bins on level B1, never down the chute."
+    },
+    {
+      "section": "Amenities",
+      "stem": "When is the gym open?",
+      "options": ["6:00 AM to 11:00 PM", "24 hours a day", "7:00 AM to 10:00 PM", "6:00 AM to 10:00 PM"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.",
+      "riskScore": 1,
+      "explanation": "The gym is open 6:00 AM to 11:00 PM with your door code."
+    },
+    {
+      "section": "Deposits and damages",
+      "stem": "How much does a lost key card cost?",
+      "options": ["$30 each", "$25 each", "$60 each", "Nothing the first time"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Lost key cards cost **$25** each.",
+      "riskScore": 2,
+      "explanation": "Lost key cards cost $30 each."
+    },
+    {
+      "section": "Amenities",
+      "stem": "Is breakfast included in your stay?",
+      "options": ["Yes, in the lobby from 7:00 AM to 10:00 AM", "No", "Only on weekends", "For $15 per person"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Breakfast is served in the lobby from 7:00 AM to 10:00 AM.",
+      "riskScore": 1,
+      "explanation": "Breakfast is served in the lobby."
+    },
+    {
+      "section": "Emergencies",
+      "stem": "What should you do during a fire alarm?",
+      "options": ["Use the fire exits at either end of the hallway", "Take the elevator down", "Wait in your unit", "All of the above"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Fire exits are at both ends of every hallway. Do not use the elevator during a fire alarm.",
+      "riskScore": 5,
+      "explanation": "Use the fire exits at both ends of the hallway; never the elevator."
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "questions": [
+    {
+      "section": "Arrival",
+      "stem": "From what time can you check in?",
+      "options": ["3:00 PM", "4:00 PM", "2:00 PM", "Whenever the concierge is on site"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Check-in is from **3:00 PM**.",
+      "riskScore": 2,
+      "explanation": "Check-in is from 3:00 PM; before that the concierge can hold your bags."
+    },
+    {
+      "section": "Arrival",
+      "stem": "Which statements about arrival are true?",
+      "options": [
+        "There is no self check-in: the concierge meets you",
+        "The concierge checks an ID for every adult on the reservation",
+        "A door code is sent by SMS before arrival",
+        "Only the person who made the booking shows an ID"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "There is no self check-in: the concierge meets you, checks an ID for every adult on the reservation, and hands over two physical keys.",
+      "riskScore": 3,
+      "explanation": "The concierge meets you, checks an ID for every adult on the reservation and hands over two keys."
+    },
+    {
+      "section": "Arrival",
+      "stem": "You arrive before check-in time. What can you do with your bags?",
+      "options": ["Leave them with the concierge", "Leave them in the lobby", "Leave them by the pool", "Nothing; you have to wait outside"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "If you arrive before that, you can leave your bags with the concierge",
+      "riskScore": 1,
+      "explanation": "If you arrive early you can leave your bags with the concierge."
+    },
+    {
+      "section": "Arrival",
+      "stem": "Which statements about check-out are true?",
+      "options": [
+        "Check-out is at 10:00 AM",
+        "Leave both keys on the kitchen counter",
+        "Check-out is at 11:00 AM",
+        "Return the keys to the concierge desk"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Check-out is at **10:00 AM**. Leave both keys on the kitchen counter and pull the door closed.",
+      "riskScore": 3,
+      "explanation": "Check-out is at 10:00 AM; leave both keys on the kitchen counter and pull the door closed."
+    },
+    {
+      "section": "Arrival",
+      "stem": "How much does a missing key cost?",
+      "options": ["$60, and it forces a lock change", "$25", "$80", "Nothing if you report it the same day"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "A missing key costs **$60** and forces a lock change.",
+      "riskScore": 3,
+      "explanation": "A missing key costs $60 and forces a lock change."
+    },
+    {
+      "section": "Who can stay",
+      "stem": "Who may sleep in the unit?",
+      "options": [
+        "Only the people named on the reservation",
+        "Anyone, up to the unit's maximum occupancy",
+        "Visitors who signed in before 9:00 PM",
+        "Relatives of the guests"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Only the people named on the reservation may sleep in the unit.",
+      "riskScore": 4,
+      "explanation": "Only the people named on the reservation may sleep in the unit."
+    },
+    {
+      "section": "Who can stay",
+      "stem": "Until what time may visitors come, and what must they do?",
+      "options": [
+        "Until 9:00 PM, and they must sign in at the concierge desk",
+        "Until 10:00 PM, with no sign-in",
+        "Until 11:00 PM, and they must sign in",
+        "At any time"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Visitors may come until **9:00 PM** and must sign in at the concierge desk.",
+      "riskScore": 3,
+      "explanation": "Visitors may come until 9:00 PM and must sign in at the concierge desk."
+    },
+    {
+      "section": "Quiet",
+      "stem": "What are the building's quiet hours?",
+      "options": ["9:00 PM to 7:00 AM", "10:00 PM to 8:00 AM", "10:00 PM to 7:00 AM", "11:00 PM to 7:00 AM"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Quiet hours are **9:00 PM to 7:00 AM**.",
+      "riskScore": 4,
+      "explanation": "Quiet hours are 9:00 PM to 7:00 AM, and no hard shoes indoors after 9:00 PM."
+    },
+    {
+      "section": "Quiet",
+      "stem": "Which statements about noise complaints are true?",
+      "options": [
+        "The first complaint is a written warning",
+        "The second complaint ends the stay",
+        "The first complaint ends the stay",
+        "Complaints only count if the police are called"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "the first complaint is a written warning. The second ends the stay.",
+      "riskScore": 5,
+      "explanation": "The first noise complaint is a written warning; the second ends the stay."
+    },
+    {
+      "section": "Pool",
+      "stem": "On which day is the pool closed for cleaning?",
+      "options": ["Monday", "Sunday", "Saturday", "It is never closed"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "The pool is closed on Mondays for cleaning.",
+      "riskScore": 1,
+      "explanation": "The pool is closed on Mondays for cleaning."
+    },
+    {
+      "section": "Pool",
+      "stem": "Which pool rules apply?",
+      "options": [
+        "Children under 12 must be with an adult",
+        "No glass near the pool",
+        "Pool towels are handed out at the pool",
+        "The pool is open until 10:00 PM"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Children under 12 must be with an adult. No glass near the pool.",
+      "riskScore": 2,
+      "explanation": "Children under 12 must be with an adult and no glass is allowed near the pool."
+    },
+    {
+      "section": "Cars",
+      "stem": "Which statements about parking are true?",
+      "options": [
+        "Each unit includes one free parking space",
+        "A second car costs $12 per night and needs a permit from the concierge",
+        "A second car can park for free in any empty space",
+        "Any numbered space can be used if it is empty"
+      ],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Each unit includes **one free parking space**, numbered to match the unit, in the outdoor lot. A second car costs **$12 per night** and needs a permit from the concierge",
+      "riskScore": 5,
+      "explanation": "One free space per unit; a second car costs $12 per night with a concierge permit, or it is ticketed."
+    },
+    {
+      "section": "Cars",
+      "stem": "Can you park in a resident's numbered space for a minute to unload?",
+      "options": ["No, not even for a minute", "Yes, for up to 15 minutes", "Yes, with hazard lights on", "Only at night"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Do not park in a resident's numbered space even for a minute.",
+      "riskScore": 4,
+      "explanation": "Never park in a resident's numbered space, not even for a minute."
+    },
+    {
+      "section": "Pets",
+      "stem": "Which statements about dogs are true?",
+      "options": ["Dogs up to 15 kg are welcome", "The fee is $30 per stay", "The fee is $30 per night", "Up to two dogs per unit"],
+      "correctIndices": [0, 1],
+      "multi": true,
+      "sourceQuote": "Dogs up to **15 kg** are welcome for a **$30 per stay** fee",
+      "riskScore": 3,
+      "explanation": "Dogs up to 15 kg are welcome for $30 per stay, one per unit."
+    },
+    {
+      "section": "Smoking",
+      "stem": "Where is smoking allowed?",
+      "options": ["Only in the marked area behind the parking lot", "On your balcony", "By the pool after 8:00 PM", "Anywhere outdoors"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Smoking is allowed only in the marked area behind the parking lot.",
+      "riskScore": 4,
+      "explanation": "Smoking is allowed only in the marked area behind the parking lot."
+    },
+    {
+      "section": "Money",
+      "stem": "Does Pine Court hold a security deposit?",
+      "options": [
+        "No; damage found at check-out is charged to the card on file",
+        "Yes, $250 at check-in",
+        "Yes, $100 in cash",
+        "Yes, released within 7 days"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "We do not hold a deposit. Instead, damage found at check-out is charged to the card on file",
+      "riskScore": 3,
+      "explanation": "No deposit is held; damage found at check-out is charged to the card on file with photos within 48 hours."
+    },
+    {
+      "section": "Money",
+      "stem": "When can late check-out be booked?",
+      "options": [
+        "Friday and Saturday only, until 1:00 PM for $50",
+        "Any day, until 1:00 PM for $50",
+        "Sunday to Thursday, for $40 per hour",
+        "It is never available"
+      ],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "On Friday and Saturday it can be booked until **1:00 PM** for **$50**, subject to the next arrival.",
+      "riskScore": 2,
+      "explanation": "Late check-out exists only on Friday and Saturday, until 1:00 PM for $50."
+    },
+    {
+      "section": "Help",
+      "stem": "How much does a lockout after 11:00 PM cost?",
+      "options": ["$80", "$60", "$50", "Nothing, the concierge is there all night"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Lockouts after 11:00 PM cost **$80**.",
+      "riskScore": 3,
+      "explanation": "A lockout after 11:00 PM costs $80."
+    },
+    {
+      "section": "Kitchen and laundry",
+      "stem": "When does the laundry room close?",
+      "options": ["11:00 PM", "9:00 PM", "Midnight", "It is open 24 hours"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Laundry closes at **10:00 PM**.",
+      "riskScore": 1,
+      "explanation": "Laundry closes at 11:00 PM."
+    },
+    {
+      "section": "Amenities",
+      "stem": "When is the gym open?",
+      "options": ["6:00 AM to 10:00 PM", "24 hours", "Never", "Weekends only"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "The gym is open 6:00 AM to 10:00 PM.",
+      "riskScore": 1,
+      "explanation": "The gym is open 6:00 AM to 10:00 PM."
+    },
+    {
+      "section": "Quiet",
+      "stem": "What are the building’s quiet hours?",
+      "options": ["9:00 PM to 7:00 AM", "10:00 PM to 6:00 AM", "Midnight to 8:00 AM", "There are none"],
+      "correctIndices": [0],
+      "multi": false,
+      "sourceQuote": "Quiet hours are **9:00 PM to 7:00 AM**.",
+      "riskScore": 4,
+      "explanation": "Quiet hours are 9:00 PM to 7:00 AM."
+    }
+  ]
+}

@@ -9,9 +9,14 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pipeline:live": "vitest run --config vitest.live.config.mts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/groq": "^4.0.99",
+    "ai": "^7.1.15",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
