@@ -94,6 +94,33 @@ LANGFUSE_SECRET_KEY=...
 - Each generation call has an explicit output budget of 6,000 tokens (largest real output ~4.3K). It stays
   below Groq's per-minute limit, which counts input + maximum output.
 
+### Input formats tested
+
+The two Gists are well-formed Markdown with `##` sections and bullets. A host's document will not always be.
+`src/lib/generation/formats.test.ts` writes the same rules in 10 shapes and checks that every quote grounds,
+both in validation and in the bank view's highlighting: no headings; only an H1; numbered and nested lists; a
+Markdown table; `__bold__` / `_italic_`; CRLF line endings; YAML front matter; a fenced code block; curly
+quotes and long dashes; line-wrapped prose. Also: accented text in composed or decomposed Unicode, a document
+just under the 200 KB limit, and empty, HTML (by content or by content-type) and oversized bodies, which are
+rejected with a clear error code. Three of these failed at first and were fixed in the normalizer: `_italic_`
+was not stripped, YAML front matter could ground a quote, and decomposed accents did not match composed ones.
+
+Live, one run per shape with the real providers (`scripts/formats.live.ts`, Harbor Lofts rules rewritten):
+
+| Shape | Approved | Rejected by reason | Multi-answer approved | Notes |
+| --- | --- | --- | --- | --- |
+| No headings (bullets only) | 16 / 20 | 1 quote not in document, 3 bank full | 11 | |
+| Markdown table | 16 / 20 | 2 quote not in document, 2 bank full | 7 | |
+| Prose paragraphs | 10 / 20 | 7 wrong number of correct options, 3 verifier rejected | 1 | Groq was rate-limited, so the verifier fell back to Gemini (not independent); one quote spans a whole paragraph |
+
+Three approved questions per shape were checked by hand against the source: every answer key matches the
+rules and every quote is in the document. Reading: structure barely matters while rules are separate bullets
+or rows. Prose is where quality drops: the model writes fewer valid multi-answer questions and quotes longer
+spans. A single run per shape is a smoke test, not a measurement.
+
+Not covered: rules in other languages, PDF, HTML pages (rejected; the host must give the raw Markdown URL),
+images or scanned documents, and Word or Google Docs links.
+
 ### Verifier eval
 
 The eval set is small (16 cases): it is a sanity check of what each layer can and cannot see, not a
