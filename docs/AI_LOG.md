@@ -1,7 +1,32 @@
 # AI log
 
-Built with Claude Code, phase by phase, with a review stop after each phase.
-Each entry: what was asked, what the assistant produced, and what I changed or rejected (and why).
+## Tools and method
+
+- **Claude (chat)** to plan each phase before any code: scope, data model, failure modes, and the review
+  checklist I would hold the result to.
+- **Claude Code** to build, phase by phase, with a hard stop after each phase. I reviewed every phase, ran it,
+  and approved it or sent it back with changes before the next one started. Nothing was committed without
+  that review.
+- **A self-hosted AI system on my own server** to audit the code independently of the assistant that wrote it,
+  looking for bugs and security issues (auth on `/desk` and the admin API, secret handling, input validation).
+  A second reviewer that did not write the code is the same idea as the independent verifier inside the app.
+
+Each entry below: what was asked, what the assistant produced, and what I changed or rejected (and why). My
+own notes close each phase.
+
+### What I rejected, and why
+
+- **LangGraph and Mastra.** The pipeline is one fixed sequence: fetch, generate, validate, verify, store. It has
+  no branching agent loop, so an orchestration framework would add a dependency and a runtime model to learn
+  without removing any code. Plain async functions plus the Vercel AI SDK keep every step testable with a
+  mock provider and readable in one file.
+- **RAG.** Each building's rules are a short Markdown document that fits in the context window several times
+  over. Chunking and retrieval would only add a way to miss a rule. The model gets the whole document, and the
+  grounding is enforced after generation instead: every question carries a verbatim quote that is checked
+  against the source.
+- **Asking for API keys in the UI.** Keys live only in server environment variables, validated by Zod at
+  startup and never sent to the browser. A key typed into a form ends up in logs, browser storage or a request
+  body; keeping it server-side removes that whole class of leak.
 
 ## Phase 1 — Scaffold + scoring
 
@@ -36,7 +61,11 @@ Each entry: what was asked, what the assistant produced, and what I changed or r
   Verified: both return 200 `text/plain` and are byte-identical to `fixtures/`.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I changed the pass rule so the verdict is computed on the same value the guest sees. The assistant's
+epsilon (`>= 75 - 1e-9`) solved float noise but not the real problem: display and verdict used different
+numbers, so 74.96 could show "75.0%" next to "not passed". Rounding once with the display's own half-up rule
+and deciding on that result makes the inconsistency impossible by construction, and the sweep test over
+74.5..75.5 proves display and verdict always agree.
 
 ## Phase 2 — Ingest + generation pipeline
 
@@ -145,7 +174,17 @@ Gemini follows it (9–11 multi approved); gpt-oss still produces 2–3.
 Live requests spent this round: Groq 1, Gemini 6.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I required live runs against the real providers before moving on, because a mock only tests the
+assumptions I wrote into it. Those runs exposed two bugs no unit test had caught: the verifier had no
+provider fallback (one Groq 429 sent the whole bank to review) and retries were spent waiting on rate limits
+instead of moving on. They also showed Groq's free tier (8K tokens/minute) cannot sustain generation as
+primary.
+
+On that data I made Gemini the primary and Groq the fallback: fewer 429s and better adherence to the output
+schema. Then I looked at the verifier's numbers and saw Gemini approving its own questions 59 of 59 with
+confidence 1.0 every time. A check that never disagrees is not a check, so I asked for a verifier from a
+different provider than the generator, with a recorded fallback (`verifierIndependent=false`) when only one
+provider is available.
 
 ## Phase 3 — DB + API
 
@@ -206,7 +245,13 @@ on the dev server with the mock provider (no live LLM requests this phase).
 Live requests this round: Gemini 3 (one returned 503), Groq 2.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+Insights count only each guest's first submitted attempt. A retake is taken after seeing the correct
+answers, so mixing it in inflates the pass rate and hides which rules guests actually misread; retakes are
+reported separately.
+
+I also set a standing rule for the assistant: never create, move or delete anything outside the project
+folder, and never delete anything without asking first. An agent with shell access needs a boundary that does
+not depend on it being right.
 
 ## Phase 4 — UI
 
@@ -262,7 +307,11 @@ No live LLM requests this phase.
 - Deleted `scripts/seed.script.ts` (replaced by `scripts/seed.ts` on tsx).
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I asked for `/desk` behind Basic Auth (password = `ADMIN_TOKEN`, constant-time comparison, 503 when the
+token is not set, re-checked inside the server action because a proxy alone does not protect Server
+Functions). It is documented as not real auth. I also had unused shadcn packages removed and checked `cn`
+on npm: the name dated from 2013 and had only recently been republished, so instead of trusting it I had it
+replaced by a four-line local helper on clsx + tailwind-merge. Every dependency in `package.json` is the official package of its project.
 
 ## Phase 5 — README, and the verifier eval
 
@@ -299,7 +348,9 @@ now does this itself).
 - Deleted `data/howto-check.db` (the HOW TO RUN check database).
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I asked for an eval of the verifier with corrupted questions, because "the verifier works" was a claim
+with no measurement behind it. It showed deterministic validation alone catches 5 of 12, and the first LLM
+verifier let 4 of 12 through: it was told which options were correct and tended to agree.
 
 ## Phase 6A — Per-option verification
 
@@ -323,7 +374,9 @@ approved, no false alarms. Requests: Groq 3, Gemini 1.
 needs corruptions written by someone else.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+The fix was structural, not a better prompt: the verifier never sees the answer key. It judges each
+option true, false or unclear against the rules, and the code compares that with the key. Agreement can no
+longer be the default answer, and the eval went from 8 to 12 of 12 with no false alarms on the controls.
 
 ## Phase 6B — Jev verifier via OpenRouter
 
@@ -357,7 +410,10 @@ read "only the sourceQuote". On a live bank it rejected 3 correct options copied
 Requests: OpenRouter ~140 Jev decisions (< $0.01 total), Gemini 3, Groq 4.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I set a timebox before starting (15 minutes to find the request shape, 45 total) and pinned the model
+version so results stay reproducible. Jev matched the LLM verifier on the eval at lower latency and about
+$0.001 per bank, but it raised one false alarm on the real bank. The default stays `llm` because of that
+measurement, and the roadmap combines both: Jev first, the LLM only where Jev is unsure.
 
 ## Phase 6C — Langfuse tracing
 
@@ -380,7 +436,8 @@ sentence and a cascade in the roadmap. Timebox 20 min.
 **Not traced:** Jev (plain HTTP, not the AI SDK); its cost and latency are stored on the run.
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+Tracing is off unless both Langfuse keys are set, so a reviewer running the project never sends data
+anywhere. Only the rules and generated questions are traced; no guest data reaches a model.
 
 ## Phase 6D — Final pass
 
@@ -398,4 +455,6 @@ sentence and a cascade in the roadmap. Timebox 20 min.
 **Totals for the whole build (live requests):** Gemini ~14, Groq ~17, OpenRouter Jev ~140 decisions (< $0.01).
 
 **My notes:**
-<!-- Niccolás: add your review notes here -->
+I asked for the secret scan to cover the whole git history, not just the working tree, since a key
+removed in a later commit is still public. I also asked for a clean install from a fresh clone, following
+the README word for word, because that is exactly what a reviewer will do.

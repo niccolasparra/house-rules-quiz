@@ -181,8 +181,11 @@ report.
 
 ## AI LOG
 
-See [`docs/AI_LOG.md`](docs/AI_LOG.md).
+Claude (chat) to plan and review each phase, Claude Code to build it with a review stop after every phase,
+and a self-hosted AI system on my own server to audit the code for bugs and security issues. What each tool
+produced, what I changed or rejected, and why: [`docs/AI_LOG.md`](docs/AI_LOG.md).
 
 ## TIME SPENT
 
-_To be filled in by the author._ For reference, the phase commits on `main` carry their timestamps.
+About 2 h 40 min, measured from the first commit (11:12 Bogotá time, Dec 20 2026) to the last code commit
+(13:50, Phase 6D). The phase commits on `main` carry their timestamps.
