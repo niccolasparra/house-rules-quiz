@@ -34,7 +34,7 @@ const schema = z
     LLM_FALLBACK_PROVIDER: provider.optional().or(z.literal("").transform(() => undefined)),
     LLM_FALLBACK_MODEL: optionalString,
 
-    VERIFIER: z.enum(["none", "llm", "jev"]).default("none"),
+    VERIFIER: z.enum(["none", "llm", "jev"]).default("llm"),
 
     GROQ_API_KEY: optionalString,
     GOOGLE_GENERATIVE_AI_API_KEY: optionalString,

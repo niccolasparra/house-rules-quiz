@@ -5,7 +5,7 @@ describe("parseEnv", () => {
   it("runs with no keys at all: mock provider is the default", () => {
     const env = parseEnv({});
     expect(env.LLM_PROVIDER).toBe("mock");
-    expect(env.VERIFIER).toBe("none");
+    expect(env.VERIFIER).toBe("llm");
     expect(env.DATABASE_PATH).toBe("./data/briefed.db");
   });
 

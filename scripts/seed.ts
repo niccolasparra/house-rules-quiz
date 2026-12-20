@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { buildings } from "@/db/schema";
 import { env } from "@/lib/env";
+import { initTelemetry } from "@/lib/telemetry";
 import { pipelineDepsFromEnv } from "@/lib/generation/factory";
 import { createBuilding, generateBank } from "@/lib/services/bank";
 
@@ -34,7 +35,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+const tracing = initTelemetry(env());
+main()
+  .then(() => tracing?.flush())
+  .catch((err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  });

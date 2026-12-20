@@ -161,6 +161,7 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
             output: Output.object({ schema: judgmentSchema }),
             abortSignal: signal,
             maxRetries: 0,
+            telemetry: { functionId: `briefed.verify.${provider}` },
             // ~40 tokens per question + some reasoning. Kept low because Groq's free tier counts
             // input (~4.5K here) + max output against 8K tokens/minute.
             maxOutputTokens: 2_500,

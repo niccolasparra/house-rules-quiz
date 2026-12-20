@@ -10,6 +10,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { env } from "@/lib/env";
+import { initTelemetry } from "@/lib/telemetry";
 import { generatorsFromEnv } from "@/lib/generation/providers";
 import { llmVerifier, type VerifierModel } from "@/lib/generation/verifier";
 import {
@@ -129,7 +130,10 @@ async function main() {
   console.log(md);
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+const tracing = initTelemetry(env());
+main()
+  .then(() => tracing?.flush())
+  .catch((err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  });

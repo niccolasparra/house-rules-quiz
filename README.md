@@ -38,8 +38,9 @@ GOOGLE_GENERATIVE_AI_API_KEY=...
 LLM_FALLBACK_PROVIDER=groq
 LLM_FALLBACK_MODEL=openai/gpt-oss-120b
 GROQ_API_KEY=...
-VERIFIER=jev            # optional second check: llm (the other provider) or jev (OpenRouter)
-OPENROUTER_API_KEY=...  # only for VERIFIER=jev
+VERIFIER=llm            # default; or jev (needs OPENROUTER_API_KEY), or none
+LANGFUSE_PUBLIC_KEY=... # optional: tracing of every LLM call; off when the keys are missing
+LANGFUSE_SECRET_KEY=...
 ```
 
 `npm run db:seed` reuses a bank when the rules are unchanged; regenerate from `/desk/status` or
@@ -86,6 +87,10 @@ OPENROUTER_API_KEY=...  # only for VERIFIER=jev
   generator's own provider and the run records `verifierIndependent = false`. Same-model verification approved
   59/59 real questions at confidence 1.0, which is why independence is enforced. It is opt-in (`VERIFIER=llm`)
   because it costs one extra request per generation.
+- Tracing: with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, every AI SDK call is traced to Langfuse
+  (OpenTelemetry via `@ai-sdk/otel` + `@langfuse/otel`), named `briefed.generate.<provider>` /
+  `briefed.verify.<provider>`, including prompts and outputs (the rules are public; no guest data reaches a
+  model). Without the keys nothing is registered and nothing is sent.
 - Each generation call has an explicit output budget of 6,000 tokens (largest real output ~4.3K). It stays
   below Groq's per-minute limit, which counts input + maximum output.
 
@@ -117,6 +122,11 @@ and is kept for comparison:
 | False alarms on a live Harbor bank | | — | — | 0 of 16 | 1 of 17 |
 | Latency per bank | | <1 ms | not measured | ~1.7 s (1 call) | ~0.8 s (parallel) |
 | Cost per 16-question bank | | 0 | free tier | free tier (Groq) | ~$0.0011 |
+
+**Default: `VERIFIER=llm`** (free on the Groq/Gemini free tiers, no false alarms on the real bank).
+**`VERIFIER=jev`** is the documented alternative: faster (under a second per bank) and nearly free, with one
+false alarm in 17 real questions, on a negation ("never in the chute"). A verifier false alarm only removes a
+good question from the bank; it can never approve a bad one, so it costs coverage, not correctness.
 
 Reading: validation catches every changed number for free, before any model is asked. Both per-option verifiers
 catch the rest of this set. On real Gemini questions the LLM verifier approved everything, while Jev flagged one
@@ -153,10 +163,19 @@ report.
 - **Known issue: `npm audit`** reports 4 moderate advisories, all from an old `esbuild` bundled inside
   `drizzle-kit` (a dev dependency used only for migrations). The advisory concerns esbuild's dev server, which
   this project never runs. The only offered fix is a breaking downgrade of drizzle-kit, so it is left as is.
-- **Langfuse tracing** (phase 6C, not done yet). Langfuse keys are read by `env.ts` and reported on the status
-  panel, but no traces are sent.
+- **Tracing of Jev calls.** Langfuse traces every AI SDK call (generation and the llm verifier) through
+  OpenTelemetry; Jev requests are plain HTTP and are not traced (their cost and latency are on the run instead).
 - **Per-question Jev probabilities in the database.** Runs store the verifier model, fallback and exact cost; the
   per-option probabilities are only in the eval report (`docs/eval-verifier.md`) and the rejection detail.
+
+### Roadmap
+
+- **Verifier cascade:** Jev first on every question (fast, ~$0.001 per bank); the llm verifier only for the
+  questions Jev leaves in its review band (P between 0.3 and 0.7) or flags. Expected: Jev's speed and cost on
+  most questions, and a second opinion exactly where Jev is unsure or might be wrong (such as negations).
+- **A fair verifier benchmark:** corrupted questions written blind by other people, and more clean controls.
+- **Review queue in the desk:** approve or reject `review` questions instead of regenerating.
+- **Real authentication** for the desk (SSO) and rate limiting on the public endpoints.
 
 ## AI LOG
 

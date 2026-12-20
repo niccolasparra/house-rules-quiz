@@ -358,3 +358,26 @@ Requests: OpenRouter ~140 Jev decisions (< $0.01 total), Gemini 3, Groq 4.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 6C — Langfuse tracing
+
+**Asked:** Langfuse tracing, off when the keys are missing; plus default `VERIFIER=llm`, the false-alarm
+sentence and a cascade in the roadmap. Timebox 20 min.
+
+**Produced:**
+- AI SDK 7 moved OpenTelemetry into an integration package, so tracing is `@ai-sdk/otel`
+  (`registerTelemetry(new OpenTelemetry())`) + `@langfuse/otel` (`LangfuseSpanProcessor`) on a
+  `NodeTracerProvider` (`@opentelemetry/sdk-trace-node`). All three are official packages (vercel/ai,
+  langfuse/langfuse-js, open-telemetry/opentelemetry-js).
+- `src/lib/telemetry.ts` (`initTelemetry`, idempotent, null without both keys; test), `src/instrumentation.ts`
+  (Next server, Node runtime only), seed and eval scripts flush before exiting. Calls are named
+  `briefed.generate.<provider>` / `briefed.verify.<provider>`.
+- Default `VERIFIER=llm` in `env.ts` and `.env.example` (I also changed the one `VERIFIER` line in my local
+  `.env`, which said `none`).
+- Verified: an eval run sent 2 verifier calls; Langfuse's v2 observations API returned them as GENERATION
+  observations with token usage. (Langfuse Cloud has switched off the v3 traces API, so checks must use v2.)
+
+**Not traced:** Jev (plain HTTP, not the AI SDK); its cost and latency are stored on the run.
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->

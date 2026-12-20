@@ -135,6 +135,7 @@ export function aiSdkGenerator(
           output: Output.object({ schema: providerSchema }),
           abortSignal: signal,
           maxRetries: 0, // fallback is ours: a 429 should move on, not wait
+          telemetry: { functionId: `briefed.generate.${provider}` },
           maxOutputTokens: GENERATE_MAX_OUTPUT_TOKENS,
           temperature: 0.4,
           providerOptions,
