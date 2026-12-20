@@ -119,3 +119,50 @@
     background: var(--gold-soft);
   }
 }
+
+/* ---------- Desk calm UI: one family, quiet surfaces, motion that is felt, not watched ---------- */
+:root {
+  interpolate-size: allow-keywords;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+.surface {
+  background: var(--card);
+  border-radius: 1rem;
+  box-shadow:
+    0 0 0 1px rgb(27 27 26 / 0.07),
+    0 1px 2px -1px rgb(27 27 26 / 0.06),
+    0 2px 4px rgb(27 27 26 / 0.03);
+}
+.surface-hover {
+  transition: box-shadow 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+.surface-hover:hover {
+  box-shadow:
+    0 0 0 1px rgb(27 27 26 / 0.12),
+    0 4px 12px -4px rgb(27 27 26 / 0.12);
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise { animation: rise 360ms var(--ease-out) both; }
+
+details.disclosure > summary { list-style: none; cursor: pointer; }
+details.disclosure > summary::-webkit-details-marker { display: none; }
+details.disclosure::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition: block-size 260ms var(--ease-out), content-visibility 260ms allow-discrete;
+}
+details.disclosure[open]::details-content { block-size: auto; }
+details.disclosure .chev { transition: transform 220ms var(--ease-out); }
+details.disclosure[open] > summary .chev { transform: rotate(90deg); }
+details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease-out) both; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, details.disclosure[open] > .disclosure-body { animation: none; }
+  details.disclosure::details-content, .surface-hover { transition: none; }
+}

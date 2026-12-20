@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /** A quote from the house rules, with its **bold** rendered instead of shown as markup. */
 export function RuleQuote({ quote, className }: { quote: string; className?: string }) {
   return (
-    <blockquote className={cn("border-l-2 border-gold pl-3 text-sm text-ink italic", className)}>
+    <blockquote className={cn("border-l-2 border-gold/70 pl-3 text-sm text-ink", className)}>
       “
       {inlineSegments(quote).map((s, i) =>
         s.bold ? (

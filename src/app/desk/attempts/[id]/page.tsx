@@ -3,12 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { DisplayTitle, MonoLabel } from "@/components/display-title";
+import { Carousel } from "@/components/desk/carousel";
+import { Code, Disclosure, PageTitle, Pill, SectionTitle, Stat } from "@/components/desk/ui";
 import { RuleQuote } from "@/components/rule-quote";
 import { AppError } from "@/lib/errors";
+import { checkInBriefing } from "@/lib/quiz/briefing";
 import { formatPercent } from "@/lib/scoring";
 import { attemptDetail } from "@/lib/services/history";
-import { checkInBriefing } from "@/lib/quiz/briefing";
 import { cn } from "@/lib/utils";
 
 function load(id: string) {
@@ -29,105 +30,134 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   if (!d) notFound();
   const totalWeight = d.questions.reduce((s, q) => s + q.weight, 0);
   const briefing = checkInBriefing(d.questions.filter((q) => q.score !== null && q.score < d.maxPoints));
+  const submitted = d.status === "submitted";
+  const right = d.questions.filter((q) => q.score === d.maxPoints).length;
 
   return (
     <div className="space-y-10">
-      <div className="space-y-3">
-        <Link href={`/desk?building=${d.building.slug}`} className="text-sm text-ink-2 hover:text-ink">
-          ← {d.building.name}
-        </Link>
-        <DisplayTitle accent={d.guestName} className="text-4xl sm:text-5xl">
-          Briefing of{" "}
-        </DisplayTitle>
-        <MonoLabel>
-          {d.reservationRef} · started {when(d.createdAt)} · submitted {when(d.submittedAt)}
-        </MonoLabel>
-        <p className={cn("font-mono text-lg", d.status !== "submitted" ? "text-ink-2" : d.passed ? "text-ok" : "text-error")}>
-          {d.status !== "submitted"
-            ? "in progress"
-            : `${formatPercent(d.percentDisplay!)}% · ${d.passed ? "passed" : "not passed"} · final score ${d.finalScore?.toFixed(2)} of ${(d.maxPoints * totalWeight).toFixed(2)}`}
-        </p>
-        <MonoLabel>
-          graded against rules {d.rules.contentHash.slice(0, 12)} (fetched {when(d.rules.fetchedAt)})
-          {d.bank && ` · bank ${d.bank.runId.slice(0, 8)} from ${when(d.bank.createdAt)}, ${d.bank.provider ?? "?"}/${d.bank.model ?? "?"}, verifier ${d.bank.verifier}`}
-          {d.servedFromFallback && " · served from an older bank"}
-        </MonoLabel>
+      <div className="rise flex flex-wrap items-end justify-between gap-4">
+        <PageTitle back={{ href: `/desk?building=${d.building.slug}`, label: d.building.name }} meta={`${d.reservationRef} · ${submitted ? `submitted ${when(d.submittedAt)}` : `started ${when(d.createdAt)}`}`}>
+          {d.guestName}
+        </PageTitle>
+        {d.history.length > 1 && (
+          <div className="inline-flex gap-1 rounded-full bg-secondary p-1" aria-label="Attempts by this guest">
+            {d.history.map((h) => (
+              <Link
+                key={h.id}
+                href={`/desk/attempts/${h.id}`}
+                aria-current={h.id === d.id ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm transition-colors duration-200",
+                  h.id === d.id ? "bg-ink font-medium text-primary-foreground" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {h.number === 1 ? "First" : `Retake ${h.number - 1}`}
+                {h.percentDisplay !== null && <span className="ml-1.5 opacity-70 tabular-nums">{formatPercent(h.percentDisplay)}%</span>}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
-      {d.status === "submitted" && (
-        <section className="space-y-3">
-          <h2 className="font-display text-2xl font-light">Check-in briefing</h2>
-          <MonoLabel>only the rules&apos; own words and the stored explanations, costliest first · no AI-written text</MonoLabel>
+      <div className="rise grid grid-cols-2 gap-3 lg:grid-cols-3" style={{ animationDelay: "60ms" }}>
+        <Stat
+          label={submitted ? (d.passed ? "Passed" : "Not passed") : "In progress"}
+          value={submitted ? `${formatPercent(d.percentDisplay!)}%` : "—"}
+          meter={submitted ? (d.percentDisplay ?? 0) / 100 : null}
+          tone={d.passed ? "ok" : "error"}
+          detail="75% to pass"
+        />
+        <Stat label="Fully right" value={`${right} of ${d.questions.length}`} detail="partial credit on multi-answer" />
+        <Stat label="Weighted score" value={submitted ? `${d.finalScore?.toFixed(1)}` : "—"} detail={`of ${(d.maxPoints * totalWeight).toFixed(1)} points`} />
+      </div>
+
+      {submitted && (
+        <section className="rise min-w-0 space-y-4" style={{ animationDelay: "120ms" }}>
+          <SectionTitle aside={<span className="text-xs text-ink-2">The rules&apos; own words, costliest first</span>}>Check-in briefing</SectionTitle>
           {briefing.lines.length === 0 ? (
             <p className="text-sm text-ink-2">Nothing to brief: every answer was right.</p>
           ) : (
-            <ol className="space-y-3">
+            <Carousel label="Rules to brief at check-in">
               {briefing.lines.map((l) => (
-                <li key={l.sourceQuote} className="space-y-1 rounded-2xl bg-card p-4">
-                  <MonoLabel className="uppercase">
-                    {l.section} · risk {l.riskScore}
-                  </MonoLabel>
+                <article key={l.sourceQuote} className="surface flex h-full flex-col gap-3 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Pill tone="gold">{l.section}</Pill>
+                    <span className="text-xs text-ink-2">risk {l.riskScore} of 5</span>
+                  </div>
                   <RuleQuote quote={l.sourceQuote} />
-                  <p className="text-sm text-ink-2">{l.explanation}</p>
-                </li>
+                  <p className="mt-auto text-sm text-ink-2">{l.explanation}</p>
+                </article>
               ))}
-            </ol>
+            </Carousel>
           )}
         </section>
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-display text-2xl font-light">Attempts by this guest</h2>
-        <ul className="flex flex-wrap gap-2">
-          {d.history.map((h) => (
-            <li key={h.id}>
-              <Link
-                href={`/desk/attempts/${h.id}`}
-                className={cn(
-                  "inline-block rounded-full border px-4 py-1.5 font-mono text-xs",
-                  h.id === d.id ? "border-ink bg-ink text-primary-foreground" : "border-input text-ink-2 hover:text-ink",
-                )}
-              >
-                #{h.number} {h.kind} · {h.percentDisplay === null ? h.status : `${formatPercent(h.percentDisplay)}%`}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="font-display text-2xl font-light">Every question, in the order shown</h2>
-        <ol className="space-y-4">
-          {d.questions.map((q) => (
-            <li key={q.id} className="space-y-3 rounded-2xl bg-card p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <MonoLabel className="uppercase">
-                  {q.position}. {q.section} · {q.multi ? "multi" : "single"}
-                </MonoLabel>
-                <MonoLabel>
-                  score {q.score === null ? "—" : q.score} / {d.maxPoints} × weight {q.weight.toFixed(3)}
-                </MonoLabel>
-              </div>
-              <p className="font-medium leading-snug">{q.stem}</p>
-              <ul className="space-y-1 text-sm">
-                {q.options.map((o, i) => {
-                  const picked = q.selectedIndices.includes(i);
-                  const right = q.correctIndices.includes(i);
-                  return (
-                    <li key={i} className={cn("flex gap-2", right ? "text-ok" : picked ? "text-error" : "text-ink-2")}>
-                      <span className="w-14 shrink-0 font-mono text-xs leading-5">
-                        {picked ? "chose" : ""} {right ? "✓" : ""}
-                      </span>
-                      {o}
-                    </li>
-                  );
-                })}
-              </ul>
-              {q.selectedIndices.length === 0 && d.status === "submitted" && <p className="font-mono text-xs text-error">unanswered</p>}
-              <RuleQuote quote={q.sourceQuote} />
-            </li>
-          ))}
+      <section className="rise space-y-4" style={{ animationDelay: "180ms" }}>
+        <SectionTitle>Answers</SectionTitle>
+        <ol className="space-y-2">
+          {d.questions.map((q) => {
+            const full = q.score === d.maxPoints;
+            return (
+              <li key={q.id} className="surface px-4 py-3">
+                <Disclosure
+                  summary={
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 text-sm font-medium">
+                        <span className="mr-2 text-ink-2 tabular-nums">{q.position}</span>
+                        {q.stem}
+                      </p>
+                      {q.score === null ? (
+                        <Pill>—</Pill>
+                      ) : (
+                        <Pill tone={full ? "ok" : q.score > 0 ? "gold" : "error"}>
+                          {q.score}/{d.maxPoints}
+                        </Pill>
+                      )}
+                    </div>
+                  }
+                >
+                  <div className="space-y-3 pb-1">
+                    <ul className="space-y-1.5 text-sm">
+                      {q.options.map((o, i) => {
+                        const picked = q.selectedIndices.includes(i);
+                        const correct = q.correctIndices.includes(i);
+                        return (
+                          <li key={i} className={cn("flex items-start gap-2", correct ? "text-ok" : picked ? "text-error" : "text-ink-2")}>
+                            <span
+                              className={cn(
+                                "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[10px]",
+                                picked ? (correct ? "bg-ok text-primary-foreground" : "bg-error text-primary-foreground") : correct ? "ring-1 ring-ok" : "ring-1 ring-ink/15",
+                              )}
+                              aria-label={picked ? "chosen" : undefined}
+                            >
+                              {picked ? "✓" : ""}
+                            </span>
+                            {o}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {q.selectedIndices.length === 0 && submitted && <Pill tone="error">Unanswered</Pill>}
+                    <RuleQuote quote={q.sourceQuote} />
+                    <p className="text-xs text-ink-2">
+                      {q.section} · {q.multi ? "several answers" : "one answer"} · weight {q.weight.toFixed(2)}
+                    </p>
+                  </div>
+                </Disclosure>
+              </li>
+            );
+          })}
         </ol>
+        <p className="text-xs text-ink-2">
+          Graded against rules <Code>{d.rules.contentHash.slice(0, 12)}</Code> fetched {when(d.rules.fetchedAt)}
+          {d.bank && (
+            <>
+              {" "}· bank from {when(d.bank.createdAt)} by {d.bank.provider ?? "?"}/{d.bank.model ?? "?"}
+            </>
+          )}
+          {d.servedFromFallback && " · served from an older bank"}
+        </p>
       </section>
     </div>
   );
@@ -135,7 +165,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
 export default function AttemptPage({ params }: PageProps<"/desk/attempts/[id]">) {
   return (
-    <Suspense fallback={<div className="h-96 rounded-2xl bg-card" />}>
+    <Suspense fallback={<div className="surface h-96" />}>
       <Detail params={params} />
     </Suspense>
   );

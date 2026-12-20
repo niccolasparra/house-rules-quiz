@@ -1,9 +1,8 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { DisplayTitle, MonoLabel } from "@/components/display-title";
+import { Code, PageTitle, Pill } from "@/components/desk/ui";
 import { AppError } from "@/lib/errors";
 import { buildingHistory } from "@/lib/services/history";
 import { cn } from "@/lib/utils";
@@ -18,7 +17,7 @@ async function load(slug: string) {
 }
 
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
-const Active = () => <span className="rounded-full bg-gold-soft px-2 py-0.5 font-mono text-xs text-gold">active</span>;
+const Active = () => <Pill tone="gold">Active</Pill>;
 
 async function History({ params }: { params: Promise<{ slug: string }> }) {
   await connection();
@@ -29,22 +28,18 @@ async function History({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <div className="space-y-10">
-      <div className="space-y-3">
-        <Link href={`/desk/bank/${h.building.slug}`} className="text-sm text-ink-2 hover:text-ink">
-          ← {h.building.name} bank
-        </Link>
-        <DisplayTitle accent="history" className="text-4xl sm:text-5xl">
-          Rules and bank{" "}
-        </DisplayTitle>
-        <MonoLabel>active = the rules version and run new guest attempts are built from</MonoLabel>
+      <div className="rise">
+        <PageTitle back={{ href: `/desk/bank/${h.building.slug}`, label: `${h.building.name} bank` }} meta="Active marks what new guest attempts are built from">
+          Rules and bank history
+        </PageTitle>
       </div>
 
       <section className="space-y-3">
-        <h2 className="font-display text-2xl font-light">Rules versions</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Rules versions</h2>
         <ul className="space-y-2">
           {h.versions.map((v) => (
-            <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-card px-5 py-3 font-mono text-sm">
-              <span>{v.contentHash.slice(0, 12)}</span>
+            <li key={v.id} className="surface flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+              <Code>{v.contentHash.slice(0, 12)}</Code>
               <span className="text-ink-2">fetched {when(v.fetchedAt)}</span>
               {v.active && <Active />}
             </li>
@@ -53,13 +48,13 @@ async function History({ params }: { params: Promise<{ slug: string }> }) {
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-2xl font-light">Generation runs</h2>
-        <div className="overflow-x-auto rounded-2xl bg-card">
-          <table className="w-full text-left font-mono text-xs">
+        <h2 className="text-lg font-semibold tracking-tight">Generation runs</h2>
+        <div className="surface overflow-x-auto">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="text-ink-2">
               <tr>
                 {["when", "rules", "outcome", "generator", "verifier", "approved", "review", "rejected", ""].map((c) => (
-                  <th key={c} className="px-4 py-3 font-normal">
+                  <th key={c} className="px-4 py-3 text-xs font-normal">
                     {c}
                   </th>
                 ))}

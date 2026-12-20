@@ -1,159 +1,158 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { buildings } from "@/db/schema";
-import { DisplayTitle, MonoLabel } from "@/components/display-title";
+import { Carousel } from "@/components/desk/carousel";
+import { ArrowLink, Disclosure, PageTitle, Pill, SectionTitle, Stat } from "@/components/desk/ui";
 import { formatPercent } from "@/lib/scoring";
 import { insights, latestAttemptsPerGuest } from "@/lib/services/admin";
 import { servingBank } from "@/lib/services/bank";
 import { BuildingTabs } from "./building-tabs";
 import { GenerateButton } from "./generate-button";
 
-const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
+const pct = (r: number | null) => (r === null ? "No data" : `${Math.round(r * 100)}%`);
 
 async function Desk({ searchParams }: { searchParams: Promise<{ building?: string | string[] }> }) {
   await connection();
   const db = getDb();
   const all = db.select({ id: buildings.id, slug: buildings.slug, name: buildings.name }).from(buildings).all();
-  if (all.length === 0) return <p className="text-ink-2">No buildings. Run <code className="font-mono">npm run db:seed</code>.</p>;
+  if (all.length === 0) return <p className="text-ink-2">No buildings yet. Run npm run db:seed.</p>;
   const requested = (await searchParams).building;
   const building = all.find((b) => b.slug === requested) ?? all[0];
   const bank = servingBank(db, building.id);
   const [guests, stats] = await Promise.all([latestAttemptsPerGuest(db, building.slug), insights(db, building.slug)]);
+  const missed = stats.questions.filter((q) => q.missed > 0).slice(0, 8);
+  const toBrief = guests.filter((g) => g.rulesToBrief.length > 0).length;
 
   return (
     <div className="space-y-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <DisplayTitle accent="arrivals" className="text-4xl sm:text-5xl">
-          Before{" "}
-        </DisplayTitle>
+      <div className="rise flex flex-wrap items-end justify-between gap-4">
+        <PageTitle
+          meta={
+            bank
+              ? `${guests.length} guest${guests.length === 1 ? "" : "s"} · ${toBrief} to brief at check-in`
+              : "No question bank yet: guests cannot start a briefing."
+          }
+        >
+          Before arrivals
+        </PageTitle>
         <BuildingTabs buildings={all} active={building.slug} base="/desk" />
       </div>
 
-      <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-card px-5 py-4">
-        {bank ? (
-          <>
-            <MonoLabel>bank {bank.questions.length} questions · rules {bank.contentHash.slice(0, 12)}</MonoLabel>
-            {bank.servedFromFallback && (
-              <MonoLabel className="text-error">serving an older bank: the newest rules failed to generate</MonoLabel>
-            )}
-            <Link href={`/desk/bank/${building.slug}`} className="text-sm text-gold underline underline-offset-4">
-              See the questions against the rules
-            </Link>
-          </>
-        ) : (
-          <>
-            <span className="text-sm text-error">No question bank yet. Guests cannot start a briefing.</span>
-            <GenerateButton slug={building.slug} label="Generate bank" />
-          </>
-        )}
-      </section>
+      {!bank && (
+        <div className="surface flex flex-wrap items-center justify-between gap-4 p-5">
+          <p className="text-sm">Generate the bank so guests can start.</p>
+          <GenerateButton slug={building.slug} label="Generate bank" />
+        </div>
+      )}
+      {bank?.servedFromFallback && (
+        <Pill tone="error">Serving an older bank: the newest rules failed to generate</Pill>
+      )}
 
-      <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr]">
-        <section className="space-y-4">
-          <h2 className="font-display text-2xl font-light">Guests</h2>
+      <div className="rise grid grid-cols-2 gap-3 lg:grid-cols-4" style={{ animationDelay: "60ms" }}>
+        <Stat label="First-attempt pass rate" value={pct(stats.firstAttempts.passRate)} meter={stats.firstAttempts.passRate} tone="ok" detail={`${stats.firstAttempts.count} guests`} />
+        <Stat label="Retake pass rate" value={pct(stats.retakes.passRate)} meter={stats.retakes.passRate} detail={`${stats.retakes.count} retakes`} />
+        <Stat label="Guests to brief" value={String(toBrief)} detail="missed at least one rule" />
+        <div className="surface flex flex-col justify-between gap-3 p-4">
+          <span className="text-xs text-ink-2">Question bank</span>
+          <span className="text-2xl font-semibold tracking-tight tabular-nums">{bank ? bank.questions.length : 0}</span>
+          <ArrowLink href={`/desk/bank/${building.slug}`}>See against the rules</ArrowLink>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.3fr_1fr]">
+        <section className="rise min-w-0 space-y-4" style={{ animationDelay: "120ms" }}>
+          <SectionTitle>Guests</SectionTitle>
           {guests.length === 0 && <p className="text-sm text-ink-2">No briefings yet for {building.name}.</p>}
-          <ul className="space-y-3">
+          <ul className="space-y-2">
             {guests.map((g) => (
-              <li key={g.token} className="space-y-3 rounded-2xl bg-card p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <Link href={`/desk/attempts/${g.id}`} className="font-medium underline-offset-4 hover:underline">
-                      {g.guestName}
-                    </Link>
-                    <MonoLabel>
-                      {g.reservationRef} · attempt {g.attemptNumber}
-                      {g.attemptNumber > 1 ? " · history and every answer →" : " · every answer →"}
-                    </MonoLabel>
+              <li key={g.token} className="surface surface-hover px-4 py-3">
+                <Disclosure
+                  summary={
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{g.guestName}</p>
+                        <p className="text-xs text-ink-2">
+                          {g.reservationRef}
+                          {g.attemptNumber > 1 && ` · attempt ${g.attemptNumber}`}
+                        </p>
+                      </div>
+                      {g.status === "submitted" ? (
+                        <Pill tone={g.passed ? "ok" : "error"}>{formatPercent(g.percent!)}%</Pill>
+                      ) : (
+                        <Pill>In progress</Pill>
+                      )}
+                    </div>
+                  }
+                >
+                  <div className="space-y-3 pb-1">
+                    {g.status === "submitted" && g.rulesToBrief.length === 0 && (
+                      <p className="text-sm text-ink-2">Nothing to brief: every answer was right.</p>
+                    )}
+                    {g.rulesToBrief.length > 0 && (
+                      <ul className="space-y-2">
+                        {g.rulesToBrief.slice(0, 3).map((r) => (
+                          <li key={r.questionId} className="flex gap-2 text-sm">
+                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-gold" aria-hidden />
+                            <span>{r.explanation}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {g.rulesToBrief.length > 3 && <p className="text-xs text-ink-2">+{g.rulesToBrief.length - 3} more in the full briefing</p>}
+                    <ArrowLink href={`/desk/attempts/${g.id}`}>{g.status === "submitted" ? "Full briefing and answers" : "See progress"}</ArrowLink>
                   </div>
-                  {g.status === "submitted" ? (
-                    <span className={`font-mono text-sm ${g.passed ? "text-ok" : "text-error"}`}>
-                      {formatPercent(g.percent!)}% · {g.passed ? "passed" : "not passed"}
-                    </span>
-                  ) : (
-                    <MonoLabel>in progress</MonoLabel>
-                  )}
-                </div>
-                {g.rulesToBrief.length > 0 && (
-                  <div className="space-y-2 border-t border-border pt-3">
-                    <MonoLabel>brief at check-in, costliest first</MonoLabel>
-                    <ul className="space-y-2">
-                      {g.rulesToBrief.map((r) => (
-                        <li key={r.questionId} className="text-sm">
-                          <span className="mr-2 font-mono text-xs text-gold">risk {r.riskScore}</span>
-                          <span className="text-ink-2">{r.section}:</span> {r.explanation}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {g.status === "submitted" && g.rulesToBrief.length === 0 && (
-                  <p className="text-sm text-ink-2">Nothing to brief: every answer was right.</p>
-                )}
+                </Disclosure>
               </li>
             ))}
           </ul>
         </section>
 
-        <section className="space-y-4">
-          <h2 className="font-display text-2xl font-light">Most missed</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-card p-4">
-              <p className="font-display text-3xl font-light">{pct(stats.firstAttempts.passRate)}</p>
-              <MonoLabel>first-attempt pass rate · n={stats.firstAttempts.count}</MonoLabel>
-            </div>
-            <div className="rounded-2xl bg-card p-4">
-              <p className="font-display text-3xl font-light">{pct(stats.retakes.passRate)}</p>
-              <MonoLabel>retake pass rate · n={stats.retakes.count}</MonoLabel>
-            </div>
-          </div>
-          <p className="text-xs text-ink-2">Counts each guest&apos;s first submitted attempt only, before they saw any explanation.</p>
-          {stats.questions.filter((q) => q.missed > 0).length === 0 ? (
+        <section className="rise min-w-0 space-y-4" style={{ animationDelay: "180ms" }}>
+          <SectionTitle>Most missed</SectionTitle>
+          {missed.length === 0 ? (
             <p className="text-sm text-ink-2">No misses yet.</p>
           ) : (
-            <ol className="space-y-3">
-              {stats.questions
-                .filter((q) => q.missed > 0)
-                .slice(0, 6)
-                .map((q) => (
-                  <li key={q.questionId} className="space-y-2 rounded-2xl bg-card p-4">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <MonoLabel className="uppercase">{q.section}</MonoLabel>
-                      <MonoLabel>
-                        {q.missed}/{q.asked} missed
-                      </MonoLabel>
-                    </div>
-                    <div className="h-1 overflow-hidden rounded-full bg-secondary">
-                      <div className="h-full bg-error" style={{ width: `${q.missRate * 100}%` }} />
-                    </div>
-                    <p className="text-sm leading-snug">{q.stem}</p>
-                    {q.mostChosenWrongOption && (
-                      <p className="text-xs text-ink-2">
-                        Most chosen wrong answer ({q.mostChosenWrongOption.count}×):{" "}
-                        <span className="text-error">{q.mostChosenWrongOption.text}</span>
-                      </p>
-                    )}
-                  </li>
-                ))}
-            </ol>
+            <Carousel label="Most missed questions">
+              {missed.map((q) => (
+                <article key={q.questionId} className="surface flex h-full flex-col gap-3 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <Pill>{q.section}</Pill>
+                    <span className="text-xs text-ink-2 tabular-nums">
+                      {q.missed} of {q.asked} missed
+                    </span>
+                  </div>
+                  <p className="text-sm leading-snug font-medium">{q.stem}</p>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                    <div className="h-full rounded-full bg-error" style={{ width: `${q.missRate * 100}%` }} />
+                  </div>
+                  {q.mostChosenWrongOption && (
+                    <p className="mt-auto text-xs text-ink-2">
+                      Often chosen: <span className="text-error">{q.mostChosenWrongOption.text}</span>
+                    </p>
+                  )}
+                </article>
+              ))}
+            </Carousel>
           )}
           {stats.sections.length > 0 && (
-            <div className="space-y-2 rounded-2xl bg-card p-4">
-              <MonoLabel>by section</MonoLabel>
-              <ul className="space-y-1.5">
-                {stats.sections.map((s) => (
-                  <li key={s.section} className="flex items-center gap-3 text-sm">
-                    <span className="w-32 shrink-0 truncate">{s.section}</span>
-                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-secondary">
-                      <span className="block h-full bg-error" style={{ width: `${s.missRate * 100}%` }} />
-                    </span>
-                    <MonoLabel className="w-10 text-right">{pct(s.missRate)}</MonoLabel>
-                  </li>
-                ))}
-              </ul>
+            <div className="surface px-4 py-3">
+              <Disclosure summary={<span className="text-sm font-medium">Misses by section</span>}>
+                <ul className="space-y-2 pb-1">
+                  {stats.sections.map((s) => (
+                    <li key={s.section} className="flex items-center gap-3 text-sm">
+                      <span className="w-32 shrink-0 truncate text-ink-2">{s.section}</span>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                        <span className="block h-full rounded-full bg-error" style={{ width: `${s.missRate * 100}%` }} />
+                      </span>
+                      <span className="w-10 text-right text-xs text-ink-2 tabular-nums">{pct(s.missRate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
             </div>
           )}
+          <p className="text-xs text-ink-2">Pass rates count each guest&apos;s first attempt, before they saw any answer.</p>
         </section>
       </div>
     </div>
@@ -162,7 +161,7 @@ async function Desk({ searchParams }: { searchParams: Promise<{ building?: strin
 
 export default function DeskPage({ searchParams }: PageProps<"/desk">) {
   return (
-    <Suspense fallback={<div className="h-96 rounded-2xl bg-card" />}>
+    <Suspense fallback={<div className="surface h-96" />}>
       <Desk searchParams={searchParams} />
     </Suspense>
   );

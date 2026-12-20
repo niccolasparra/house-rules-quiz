@@ -1,24 +1,21 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import { MonoLabel } from "@/components/display-title";
+import { DeskNav } from "@/components/desk/nav";
 
 export const metadata = { title: "Front desk · Briefed", robots: { index: false } };
 
 export default function DeskLayout({ children }: LayoutProps<"/desk">) {
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="border-b border-border">
-        <nav className="mx-auto flex w-full max-w-6xl items-center gap-6 px-5 py-4">
-          <Link href="/desk" className="font-display text-xl font-light">
-            Briefed <em className="text-gold">desk</em>
+    <div className="flex flex-1 flex-col font-sans antialiased">
+      <header className="sticky top-0 z-10 border-b border-border/70 bg-background/85 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <Link href="/desk" className="text-lg font-semibold tracking-tight">
+            Briefed <span className="text-gold">desk</span>
           </Link>
-          <Link href="/desk" className="text-sm text-ink-2 hover:text-ink">
-            Guests
-          </Link>
-          <Link href="/desk/status" className="text-sm text-ink-2 hover:text-ink">
-            Status
-          </Link>
-          <MonoLabel className="ml-auto hidden sm:inline">admin token login · not real auth</MonoLabel>
-        </nav>
+          <Suspense fallback={<div className="h-10 w-72 rounded-full bg-secondary" />}>
+            <DeskNav />
+          </Suspense>
+        </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">{children}</main>
     </div>

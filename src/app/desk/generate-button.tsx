@@ -13,7 +13,7 @@ export function GenerateButton({ slug, force, label }: { slug: string; force?: b
       <Button type="submit" variant={force ? "outline" : "default"} size="sm" disabled={pending}>
         {pending ? "Generating… (10–20 s)" : label}
       </Button>
-      {state && <p className={`font-mono text-xs ${state.ok ? "text-ink-2" : "text-error"}`}>{state.message}</p>}
+      {state && <p className={`text-xs ${state.ok ? "text-ink-2" : "text-error"}`}>{state.message}</p>}
     </form>
   );
 }
