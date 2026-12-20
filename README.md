@@ -163,6 +163,8 @@ report.
 - **Known issue: `npm audit`** reports 4 moderate advisories, all from an old `esbuild` bundled inside
   `drizzle-kit` (a dev dependency used only for migrations). The advisory concerns esbuild's dev server, which
   this project never runs. The only offered fix is a breaking downgrade of drizzle-kit, so it is left as is.
+  `npm install` also prints a peer-dependency warning: `eslint-plugin-import` (pulled in by `eslint-config-next`)
+  has not declared support for ESLint 10 yet; lint runs clean.
 - **Tracing of Jev calls.** Langfuse traces every AI SDK call (generation and the llm verifier) through
   OpenTelemetry; Jev requests are plain HTTP and are not traced (their cost and latency are on the run instead).
 - **Per-question Jev probabilities in the database.** Runs store the verifier model, fallback and exact cost; the

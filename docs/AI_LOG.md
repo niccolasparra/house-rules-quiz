@@ -381,3 +381,21 @@ sentence and a cascade in the roadmap. Timebox 20 min.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 6D — Final pass
+
+- **Secrets:** grepped the working tree and every commit in the history for `gsk_`, `AIza`, `sk-or-`, `sk-ant-`,
+  `pk-lf-`, `sk-lf-`: only fake test values in `env.test.ts` and a doc comment in `env.ts`. Then searched every
+  commit for the actual values in my local `.env` (6 keys and tokens, counts only, never printed): 0 hits in the
+  history, 0 in the working tree. `.env` has never been committed and is ignored by `.env*`.
+- **Clean install from scratch:** fresh `git clone` into `.clean-install/` (inside the project, excluded from git),
+  then the README's HOW TO RUN word for word with the mock provider: `npm install`, `.env` from `.env.example`
+  with a new `ADMIN_TOKEN`, `db:migrate`, `db:seed` (both banks 16 approved), `npm test` (161), `typecheck`,
+  `lint`, `build`, then `next start` and HTTP checks: `/` 200, `/desk` 401 without login and 200 with it, bank
+  and status 200, a guest attempt created, answered, submitted, and counted in insights.
+- README tables checked against `docs/eval-verifier.md`; roadmap added (verifier cascade).
+
+**Totals for the whole build (live requests):** Gemini ~14, Groq ~17, OpenRouter Jev ~140 decisions (< $0.01).
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->
