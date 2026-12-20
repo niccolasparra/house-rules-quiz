@@ -154,6 +154,8 @@ export async function generateBank(
         verifier: result.stats.verifier,
         verifierModel: result.stats.verifierModel,
         verifierIndependent: result.stats.verifierIndependent,
+        verifierFallback: result.stats.verifierFallback,
+        verifierCostUsd: result.stats.verifierCostUsd,
         generationTokens: result.stats.generationTokens,
         verifierTokens: result.stats.verifierTokens,
         warning: result.warning ?? null,

@@ -324,3 +324,37 @@ needs corruptions written by someone else.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 6B — Jev verifier via OpenRouter
+
+**Asked:** Jev (`typesafe/jev-1.13`) via OpenRouter, per-option Noul questions with the rules as state,
+compared with the key in code; pin the version; fall back to the llm verifier on error/timeout and record it;
+eval column with catches, false alarms, latency, cost. Timebox: 15 min to the request shape, 45 total.
+
+**Request shape (found in ~5 min, three sources read by sub-agents):** OpenRouter `POST /api/v1/decisions`
+with `{ model, state, questions: { id: { type: "noul", instructions } } }`; answers at `answers.<id>.noul`
+(0–1), exact cost at `usage.cost`. The docs' examples use 1.14, so one probe call confirmed 1.13
+(resolves to `typesafe/jev-1.13-20260917`, 0.4 s, $0.0000146).
+
+**Produced:**
+- `src/lib/generation/jev.ts`: two requests per bank question in parallel (≤8 in flight, 15 s timeout each):
+  rules as state with 4 nouls, the source quote alone as state with 4 nouls. Thresholds: ≥0.7 true, ≤0.3
+  false, else unclear (→ review). Reuses `verdictFromJudgment` from 6A. Any failure → whole batch to the llm
+  verifier (or to review if there is none); `fallbackFrom` recorded.
+- `VERIFIER=jev` (env requires `OPENROUTER_API_KEY`), run columns `verifier_fallback` and `verifier_cost_usd`
+  (migration 0003), shown on the status panel.
+- 5 Jev tests with a fake OpenRouter (request shape, no key sent, flip → not_supported, HTTP error and timeout
+  → fallback recorded).
+- Eval: Jev layer, per-option probabilities and latency per case, cost per bank; `author` field for
+  human-written blind cases (`expectDeterministic` optional for them).
+
+**What went wrong and was fixed:** the first version put rules and quote in one state object and asked Jev to
+read "only the sourceQuote". On a live bank it rejected 3 correct options copied word for word from their quote
+(and sent 2 to review). Giving the quote its own request (state = the quote) brought real-bank flags to 1 of 17.
+
+**Result:** eval 12/12, 0/4 false alarms, ~0.8 s wall per building (median 651 ms per question), ~$0.0011 per
+16-question bank. Live Harbor bank: 1 false alarm in 17 ("Trash goes down the chute on each floor").
+Requests: OpenRouter ~140 Jev decisions (< $0.01 total), Gemini 3, Groq 4.
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->

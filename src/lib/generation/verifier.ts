@@ -19,7 +19,7 @@ export type VerifierResult = {
 };
 
 export interface Verifier {
-  readonly name: "none" | "llm";
+  readonly name: "none" | "llm" | "jev";
   /** One result per question, same order. Must not throw: failures become "ambiguous". */
   verify(
     questions: readonly Candidate[],
@@ -38,6 +38,10 @@ export type VerifyOutput = {
   unavailable?: boolean;
   /** False when the verdicts came from the same provider that generated the questions. */
   independent?: boolean;
+  /** Set when the configured verifier failed and another one answered (e.g. "jev: HTTP 502"). */
+  fallbackFrom?: string;
+  /** Exact cost reported by the provider, when it reports one (Jev via OpenRouter). */
+  costUsd?: number;
 };
 
 export const APPROVE_CONFIDENCE = 0.9;
@@ -76,6 +80,17 @@ const judgmentSchema = z.object({
     }),
   ),
 });
+
+/** Fallback of last resort: nobody could verify, so everything goes to review (never approved). */
+export const unavailableVerifier: Verifier = {
+  name: "llm",
+  async verify(questions) {
+    return {
+      results: questions.map((): VerifierResult => ({ verdict: "ambiguous", confidence: 0, detail: "No verifier available" })),
+      unavailable: true,
+    };
+  },
+};
 
 const LETTER = ["A", "B", "C", "D"];
 

@@ -239,6 +239,8 @@ export function status(db: Db, env: Env) {
               verifier: run.verifier,
               verifierModel: run.verifierModel,
               verifierIndependent: run.verifierIndependent,
+              verifierFallback: run.verifierFallback,
+              verifierCostUsd: run.verifierCostUsd,
               warning: run.warning,
               error: run.error,
             }

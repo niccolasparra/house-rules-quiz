@@ -7,13 +7,17 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { candidateSchema, type Candidate } from "@/lib/generation/types";
 import { validateCandidates } from "@/lib/generation/validate";
-import { statusFromVerdict, type Verifier } from "@/lib/generation/verifier";
+import { jevVerifier, type JevQuestionReport } from "@/lib/generation/jev";
+import { statusFromVerdict, unavailableVerifier, type Verifier } from "@/lib/generation/verifier";
 
 export const evalCaseSchema = z.object({
   id: z.string(),
   building: z.enum(["harbor", "pine"]),
   corruption: z.string(),
-  expectDeterministic: z.enum(["rejected", "passed"]),
+  /** Who wrote the case. Human-written cases are blind: written without seeing the checks. */
+  author: z.enum(["assistant", "human"]).default("assistant"),
+  /** What deterministic validation should do; optional for human cases (pinned by a test when present). */
+  expectDeterministic: z.enum(["rejected", "passed"]).optional(),
   note: z.string(),
   candidate: candidateSchema,
 });
@@ -62,4 +66,31 @@ export async function llmVerdicts(
     verdicts.set(c.id, { caught: status !== "approved", status, verdict: r.verdict, confidence: r.confidence, detail: r.detail });
   });
   return { verdicts, model: out.model ?? null, independent: out.independent ?? null, unavailable: Boolean(out.unavailable) };
+}
+
+export type JevVerdict = LlmVerdict & { report: JevQuestionReport };
+
+/** Jev layer, one request per case in parallel. No fallback here: a failure is reported as such. */
+export async function jevVerdicts(apiKey: string, cases: EvalCase[], markdown: string) {
+  const errors: string[] = [];
+  const verifier = jevVerifier({ apiKey, fallback: unavailableVerifier, log: (m) => errors.push(m) });
+  const started = performance.now();
+  const out = await verifier.verify(cases.map((c) => c.candidate), markdown, AbortSignal.timeout(60_000));
+  const wallMs = Math.round(performance.now() - started);
+  const verdicts = new Map<string, JevVerdict>();
+  if (out.jev) {
+    cases.forEach((c, i) => {
+      const r = out.results[i];
+      const status = statusFromVerdict(r);
+      verdicts.set(c.id, {
+        caught: status !== "approved",
+        status,
+        verdict: r.verdict,
+        confidence: r.confidence,
+        detail: r.detail,
+        report: out.jev!.perQuestion[i],
+      });
+    });
+  }
+  return { verdicts, wallMs, model: out.jev?.resolvedModel ?? null, costUsd: out.jev?.costUsd ?? 0, error: out.fallbackFrom ?? errors[0] ?? null };
 }

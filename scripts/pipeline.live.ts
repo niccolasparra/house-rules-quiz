@@ -52,7 +52,14 @@ it("live pipeline", async () => {
         `   approved multi: ${r.questions.filter((q) => q.status === "approved" && q.candidate?.multi).length}`,
         ...r.questions
           .filter((q) => (q.status !== "approved" && q.rejectionReason !== "bank_full") || (process.env.LIVE_SHOW_APPROVED && q.status === "approved"))
-          .map((q) => `   - [${q.status}/${q.rejectionReason ?? q.verifierVerdict}] ${q.rejectionDetail ?? ""} | ${q.candidate?.stem ?? ""}${process.env.LIVE_SHOW_APPROVED ? ` | quote: ${q.candidate?.sourceQuote.slice(0, 90)}` : ""}`),
+          .map((q) => {
+            const line = `   - [${q.status}/${q.rejectionReason ?? q.verifierVerdict}] ${q.rejectionDetail ?? ""} | ${q.candidate?.stem ?? ""}${process.env.LIVE_SHOW_APPROVED ? ` | quote: ${q.candidate?.sourceQuote.slice(0, 90)}` : ""}`;
+            // LIVE_SHOW_FLAGGED: full options, key and quote for what a verifier flagged, to judge false alarms.
+            if (!process.env.LIVE_SHOW_FLAGGED || !q.candidate || !(q.rejectionReason === "verifier_rejected" || q.status === "review")) return line;
+            const c = q.candidate;
+            const opts = c.options.map((o, i) => `       ${c.correctIndices.includes(i) ? "[x]" : "[ ]"} ${"ABCD"[i]}. ${o}`).join("\n");
+            return `${line}\n${opts}\n       quote: ${c.sourceQuote}`;
+          }),
       ].join("\n") + "\n",
     );
   }

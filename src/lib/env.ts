@@ -34,7 +34,7 @@ const schema = z
     LLM_FALLBACK_PROVIDER: provider.optional().or(z.literal("").transform(() => undefined)),
     LLM_FALLBACK_MODEL: optionalString,
 
-    VERIFIER: z.enum(["none", "llm"]).default("none"),
+    VERIFIER: z.enum(["none", "llm", "jev"]).default("none"),
 
     GROQ_API_KEY: optionalString,
     GOOGLE_GENERATIVE_AI_API_KEY: optionalString,
@@ -58,6 +58,9 @@ const schema = z
     };
     check(env.LLM_PROVIDER, env.LLM_MODEL, "LLM_MODEL");
     check(env.LLM_FALLBACK_PROVIDER, env.LLM_FALLBACK_MODEL, "LLM_FALLBACK_MODEL");
+    if (env.VERIFIER === "jev" && !env.OPENROUTER_API_KEY) {
+      ctx.addIssue({ code: "custom", path: ["OPENROUTER_API_KEY"], message: "OPENROUTER_API_KEY is required when VERIFIER is jev" });
+    }
   });
 
 export type Env = z.infer<typeof schema>;

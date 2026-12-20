@@ -74,6 +74,10 @@ export type RunStats = {
   verifierModel: string | null;
   /** null with verifier "none"; false if any verdict came from the generator's own provider. */
   verifierIndependent: boolean | null;
+  /** Why the configured verifier was replaced by its fallback, if it was. */
+  verifierFallback: string | null;
+  /** Exact verifier cost when the provider reports it (Jev), else null. */
+  verifierCostUsd: number | null;
 };
 
 export type PipelineResult = {
@@ -118,6 +122,8 @@ type Context = {
   verifierLatencyMs: number;
   verifierModel: string | null;
   verifierIndependent: boolean | null;
+  verifierFallback: string | null;
+  verifierCostUsd: number | null;
   trace: PipelineResult["trace"];
 };
 
@@ -228,6 +234,8 @@ async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
       : { results: [] };
   const { results, usage } = out;
   if (out.model) ctx.verifierModel = out.model;
+  if (out.fallbackFrom) ctx.verifierFallback = out.fallbackFrom;
+  if (out.costUsd !== undefined) ctx.verifierCostUsd = (ctx.verifierCostUsd ?? 0) + out.costUsd;
   if (out.independent !== undefined) {
     ctx.verifierIndependent = (ctx.verifierIndependent ?? true) && out.independent;
   }
@@ -304,6 +312,8 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
     verifierLatencyMs: 0,
     verifierModel: null,
     verifierIndependent: null,
+    verifierFallback: null,
+    verifierCostUsd: null,
   };
 
   let state: State = { name: "FETCH" };
@@ -331,6 +341,8 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
         verifierLatencyMs: ctx.verifierLatencyMs,
         verifierModel: ctx.verifierModel,
         verifierIndependent: ctx.verifierIndependent,
+        verifierFallback: ctx.verifierFallback,
+        verifierCostUsd: ctx.verifierCostUsd,
       },
       trace: ctx.trace,
     } satisfies PipelineResult;

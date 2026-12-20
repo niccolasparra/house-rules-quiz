@@ -38,7 +38,8 @@ GOOGLE_GENERATIVE_AI_API_KEY=...
 LLM_FALLBACK_PROVIDER=groq
 LLM_FALLBACK_MODEL=openai/gpt-oss-120b
 GROQ_API_KEY=...
-VERIFIER=llm            # optional: second-opinion check by the other provider
+VERIFIER=jev            # optional second check: llm (the other provider) or jev (OpenRouter)
+OPENROUTER_API_KEY=...  # only for VERIFIER=jev
 ```
 
 `npm run db:seed` reuses a bank when the rules are unchanged; regenerate from `/desk/status` or
@@ -96,28 +97,39 @@ through each layer on its own (`fixtures/eval/corrupted-questions.json`; full pe
 [`docs/eval-verifier.md`](docs/eval-verifier.md)). Live runs with Gemini as `LLM_PROVIDER`, so Groq
 `openai/gpt-oss-120b` verified (independent), one batched call per building.
 
-The LLM verifier is per-option: it never sees the answer key. It judges each of the 4 options true or false
-against the rules, and says which options the source quote alone establishes; code then compares both with the
-key. The first version asked one question per item ("is the marked answer supported?") and is kept here for
-comparison:
+Both model verifiers are per-option and never see the answer key. Each option is judged true or false against
+the rules, and separately against the source quote alone; code compares the judgments with the key. The LLM
+verifier does it with one generated JSON answer per bank; Jev (TypeSafe's decision model, `typesafe/jev-1.13`
+via OpenRouter's Decisions API) answers each option as a typed boolean with a probability, two requests per
+question (rules / quote), all in parallel. The first LLM verifier asked only "is the marked answer supported?"
+and is kept for comparison:
 
-| Corruption | Cases | Deterministic validation | LLM verifier v1 (marked answer) | LLM verifier v2 (per option) | Jev |
+| Corruption | Cases | Deterministic validation | LLM v1 (marked answer) | LLM v2 (per option) | Jev (per option) |
 | --- | --- | --- | --- | --- | --- |
-| Changed price | 3 | 3 | 3 | 3 | not built |
-| Changed time | 2 | 2 | 2 | 2 | not built |
-| Wrong option marked correct | 2 | 0 | 2 | 2 | not built |
-| Changed condition, same numbers | 1 | 0 | 1 | 1 | not built |
-| True distractor marked wrong | 2 | 0 | 0 | 2 | not built |
-| Quote from the wrong section | 2 | 0 | 0 | 2 | not built |
-| **Total caught (of 12)** | | **5** | **8** | **12** | — |
-| False alarms on 4 clean controls | | 0 | 0 | 0 | — |
+| Changed price | 3 | 3 | 3 | 3 | 3 |
+| Changed time | 2 | 2 | 2 | 2 | 2 |
+| Wrong option marked correct | 2 | 0 | 2 | 2 | 2 |
+| Changed condition, same numbers | 1 | 0 | 1 | 1 | 1 |
+| True distractor marked wrong | 2 | 0 | 0 | 2 | 2 |
+| Quote from the wrong section | 2 | 0 | 0 | 2 | 2 |
+| **Total caught (of 12)** | | **5** | **8** | **12** | **12** |
+| False alarms on 4 clean controls | | 0 | 0 | 0 | 0 |
+| False alarms on a live Harbor bank | | — | — | 0 of 16 | 1 of 17 |
+| Latency per bank | | <1 ms | not measured | ~1.7 s (1 call) | ~0.8 s (parallel) |
+| Cost per 16-question bank | | 0 | free tier | free tier (Groq) | ~$0.0011 |
 
-Reading: validation catches every changed number for free, before any model is asked. The per-option verifier
-catches the rest of this set, including the two blind spots of v1, because a true distractor and a quote that
-does not establish the answer become plain comparisons instead of something the model has to volunteer. On a
-live Harbor generation it approved all 16 real questions (no false alarms there either; it cannot tell us about
-errors none of us planted). Caveats: I wrote these cases knowing the design, there are only 4 clean controls, and
-the verifier is still one model's judgment. It is opt-in (`VERIFIER=llm`) and costs one request per generation.
+Reading: validation catches every changed number for free, before any model is asked. Both per-option verifiers
+catch the rest of this set. On real Gemini questions the LLM verifier approved everything, while Jev flagged one
+correct option ("Trash goes down the chute on each floor", next to "never in the chute"): a false alarm, which
+sends the question to rejection rather than to a guest, so it costs a question, not correctness. A first Jev
+version that asked it to read "only the quote" inside a combined state rejected options copied word for word
+from their quote (3 of 19); giving the quote its own request fixed it. Jev runs in under a second for a whole
+bank, needs no per-minute token budget, and costs about a tenth of a cent. On error or timeout it falls back to
+the LLM verifier, and the run records `verifierFallback`.
+
+Caveats: the set is small (16 cases), I wrote the corrupted cases knowing the design, and "0 false alarms" rests
+on 4 controls plus one live bank per verifier. Human-written blind cases are tagged `author: human` in the
+report.
 
 ## NOT BUILT
 
@@ -141,8 +153,10 @@ the verifier is still one model's judgment. It is opt-in (`VERIFIER=llm`) and co
 - **Known issue: `npm audit`** reports 4 moderate advisories, all from an old `esbuild` bundled inside
   `drizzle-kit` (a dev dependency used only for migrations). The advisory concerns esbuild's dev server, which
   this project never runs. The only offered fix is a breaking downgrade of drizzle-kit, so it is left as is.
-- **Phase 6 (optional):** Jev verifier and Langfuse tracing. Langfuse keys are read by `env.ts` and reported on the
-  status panel, but no traces are sent.
+- **Langfuse tracing** (phase 6C, not done yet). Langfuse keys are read by `env.ts` and reported on the status
+  panel, but no traces are sent.
+- **Per-question Jev probabilities in the database.** Runs store the verifier model, fallback and exact cost; the
+  per-option probabilities are only in the eval report (`docs/eval-verifier.md`) and the rejection detail.
 
 ## AI LOG
 

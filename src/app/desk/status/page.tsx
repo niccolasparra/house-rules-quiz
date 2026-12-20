@@ -81,6 +81,8 @@ async function Status() {
                           {run.verifierModel && ` · ${run.verifierModel}`}
                           {run.verifierIndependent === false && <span className="text-error"> · not independent</span>}
                           {run.verifierIndependent === true && " · independent"}
+                          {run.verifierCostUsd !== null && ` · $${run.verifierCostUsd.toFixed(5)}`}
+                          {run.verifierFallback && <span className="text-error"> · fell back ({run.verifierFallback})</span>}
                         </Row>
                         <Row label="Tokens">
                           generation {run.generationTokens.total}

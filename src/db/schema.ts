@@ -89,6 +89,10 @@ export const generationRuns = sqliteTable(
     verifierModel: text("verifier_model"),
     /** null with verifier "none"; false when the verifier used the generator's own provider. */
     verifierIndependent: integer("verifier_independent", { mode: "boolean" }),
+    /** Why the configured verifier fell back (e.g. "jev: HTTP 502"); null when it answered. */
+    verifierFallback: text("verifier_fallback"),
+    /** Exact verifier cost in USD when the provider reports it (Jev). */
+    verifierCostUsd: real("verifier_cost_usd"),
     generationTokens: text("generation_tokens", { mode: "json" }).$type<TokenCounts>().notNull(),
     verifierTokens: text("verifier_tokens", { mode: "json" }).$type<TokenCounts>().notNull(),
     warning: text("warning"),
