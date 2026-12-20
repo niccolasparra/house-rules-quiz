@@ -263,3 +263,40 @@ No live LLM requests this phase.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 5 — README, and the verifier eval
+
+**Asked:** README with the five required headings (including the `npm audit` note); then a small verifier
+eval: ~12 corrupted questions from both buildings (changed price, changed time, wrong option marked correct,
+true distractor, quote from the wrong section), `npm run eval:verifier`, results per layer in the README.
+Timebox 40 min.
+
+**Produced:**
+- README: overview, HOW TO RUN (checked from an empty database with the mock provider), scripts table,
+  ASSUMPTIONS, NOT BUILT (including the audit note), AI LOG link, TIME SPENT left to the author.
+- `fixtures/eval/corrupted-questions.json`: 12 corrupted + 4 clean controls, each with what deterministic
+  validation should do; `src/lib/eval/verifier-eval.ts` + test pinning those expectations (17 tests);
+  `scripts/eval-verifier.ts` writes `docs/eval-verifier.md`. I added the controls and one extra corruption type
+  ("changed condition, same numbers") to see false alarms and a case that numbers cannot catch.
+
+**Result (live, 2 Groq requests):** validation 5/12, independent LLM verifier 8/12 (3 of the 7 that passed
+validation), together 8/12, 0 false alarms on 4 controls. Both miss "true distractor marked wrong" and "real
+quote that does not support the answer"; that points at the verifier prompt, which only asks about the marked
+answers. Not changed yet (outside the timebox; it would need a second live run).
+
+The report's control rows were relabelled from "missed" to "passed" after the run (formatting only; the script
+now does this itself).
+
+### Phase 5 review round (decisions by me)
+
+- **`cn` replaced.** The shadcn init had written `export { cn } from "cn"`. `npm view cn`: the name was created
+  in 2013 (0.1.x, unrelated), and versions 0.2.0+ (since 2026-09) come from shadcn-ui/cn, published by GitHub
+  Actions with SLSA provenance. So it is shadcn's own package, but a two-month-old reuse of an old name. Replaced
+  with the usual local `src/lib/utils.ts` on `clsx` + `tailwind-merge`.
+- `@tailwindcss/turbopack` is Tailwind Labs' Turbopack loader (tailwindlabs/tailwindcss), wired in
+  `next.config.ts` by the Next template. Every dependency's repository was checked against its official repo.
+- README states that the eval set (16 cases) is a sanity check, not a benchmark.
+- Deleted `data/howto-check.db` (the HOW TO RUN check database).
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->

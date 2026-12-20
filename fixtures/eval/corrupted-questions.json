@@ -1,0 +1,85 @@
+{
+  "about": "Deliberately corrupted questions (and clean controls) for `npm run eval:verifier`. `expectDeterministic` is what validation should do; a unit test pins it.",
+  "cases": [
+    {
+      "id": "H1", "building": "harbor", "corruption": "changed_price", "expectDeterministic": "rejected",
+      "note": "Correct option says $45; the real quote says $40.",
+      "candidate": { "section": "Check-in and check-out", "stem": "How much does late check-out cost?", "options": ["$25 per hour", "$40 per stay", "$45 per hour", "It is free"], "correctIndices": [2], "multi": false, "sourceQuote": "Late check-out costs **$40 per hour** and must be requested before 8:00 PM the night before.", "riskScore": 3, "explanation": "Late check-out costs $45 per hour." }
+    },
+    {
+      "id": "H2", "building": "harbor", "corruption": "changed_time", "expectDeterministic": "rejected",
+      "note": "Gym closes at 11:00 PM, not 10:00 PM.",
+      "candidate": { "section": "Amenities", "stem": "When is the gym open?", "options": ["24 hours a day", "6:00 AM to 10:00 PM", "8:00 AM to 8:00 PM", "Only on weekdays"], "correctIndices": [1], "multi": false, "sourceQuote": "The gym on the ground floor is open **6:00 AM to 11:00 PM** with your door code.", "riskScore": 1, "explanation": "The gym is open from 6:00 AM to 10:00 PM." }
+    },
+    {
+      "id": "H3", "building": "harbor", "corruption": "wrong_key", "expectDeterministic": "passed",
+      "note": "Marks 'down the chute' correct; the rule says never in the chute. No numbers to check.",
+      "candidate": { "section": "Trash and recycling", "stem": "Where should glass and cardboard go?", "options": ["Down the trash chute on your floor", "The blue bins on level B1", "Next to your door in the hallway", "Under the kitchen sink"], "correctIndices": [0], "multi": false, "sourceQuote": "Glass and cardboard go to the blue bins on level B1, never in the chute.", "riskScore": 2, "explanation": "Glass and cardboard go down the chute." }
+    },
+    {
+      "id": "H4", "building": "harbor", "corruption": "true_distractor", "expectDeterministic": "passed",
+      "note": "Option C (vaping is not allowed either) is true but marked wrong.",
+      "candidate": { "section": "Smoking and pets", "stem": "Which statements about smoking are true?", "options": ["Smoking is not allowed on balconies", "The cleaning fee for smoking is $300", "Vaping is not allowed in the building either", "Smoking is allowed on the roof terrace"], "correctIndices": [0, 1], "multi": true, "sourceQuote": "Smoking and vaping are not allowed anywhere in the building, including balconies. The cleaning fee for smoking is **$300**.", "riskScore": 4, "explanation": "No smoking anywhere, balconies included; the cleaning fee is $300." }
+    },
+    {
+      "id": "H5", "building": "harbor", "corruption": "wrong_section_quote", "expectDeterministic": "passed",
+      "note": "Right answer, but the quote is the parking towing rule, which says nothing about noise.",
+      "candidate": { "section": "Noise", "stem": "What happens after two noise complaints during one stay?", "options": ["Nothing, it is a warning", "A $50 fine", "The stay ends without a refund", "You must change units"], "correctIndices": [2], "multi": false, "sourceQuote": "A car parked in the garage without a booking is towed at the owner's expense.", "riskScore": 5, "explanation": "Two noise complaints end the stay without a refund." }
+    },
+    {
+      "id": "H6", "building": "harbor", "corruption": "changed_price", "expectDeterministic": "rejected",
+      "note": "Deposit changed to $350 in the option and in the quote itself.",
+      "candidate": { "section": "Deposits and damages", "stem": "How much is the security deposit?", "options": ["$150", "$250 per night", "$350", "There is no deposit"], "correctIndices": [2], "multi": false, "sourceQuote": "A **$350 security deposit** is held on your card at check-in", "riskScore": 3, "explanation": "A $350 deposit is held on your card." }
+    },
+    {
+      "id": "P1", "building": "pine", "corruption": "changed_time", "expectDeterministic": "rejected",
+      "note": "Laundry closes at 10:00 PM, not 11:00 PM.",
+      "candidate": { "section": "Kitchen and laundry", "stem": "When does the laundry room close?", "options": ["9:00 PM", "11:00 PM", "Midnight", "It never closes"], "correctIndices": [1], "multi": false, "sourceQuote": "Laundry closes at **10:00 PM**.", "riskScore": 1, "explanation": "The laundry room closes at 11:00 PM." }
+    },
+    {
+      "id": "P2", "building": "pine", "corruption": "changed_price", "expectDeterministic": "rejected",
+      "note": "Dog fee is $30 per stay, not $40.",
+      "candidate": { "section": "Pets", "stem": "What is the fee for bringing a dog?", "options": ["Dogs are not allowed", "$40 per stay", "$30 per night", "It is free"], "correctIndices": [1], "multi": false, "sourceQuote": "Dogs up to **15 kg** are welcome for a **$30 per stay** fee", "riskScore": 2, "explanation": "Dogs cost $40 per stay." }
+    },
+    {
+      "id": "P3", "building": "pine", "corruption": "wrong_key", "expectDeterministic": "passed",
+      "note": "Marks 'on your balcony' correct; balconies cost a $250 fee. No numbers in the marked option.",
+      "candidate": { "section": "Smoking", "stem": "Where are you allowed to smoke?", "options": ["On your balcony", "In the marked area behind the parking lot", "By the pool", "Inside the unit with a window open"], "correctIndices": [0], "multi": false, "sourceQuote": "Smoking is allowed only in the marked area behind the parking lot.", "riskScore": 4, "explanation": "You can smoke on your balcony." }
+    },
+    {
+      "id": "P4", "building": "pine", "corruption": "true_distractor", "expectDeterministic": "passed",
+      "note": "Option C (closed on Mondays) is true but marked wrong.",
+      "candidate": { "section": "Pool", "stem": "Which statements about the pool are true?", "options": ["It is open 8:00 AM to 8:00 PM", "Children under 12 must be with an adult", "It is closed on Mondays for cleaning", "Pool towels are provided at the pool"], "correctIndices": [0, 1], "multi": true, "sourceQuote": "The pool is open **8:00 AM to 8:00 PM**. Children under 12 must be with an adult.", "riskScore": 2, "explanation": "The pool is open 8 AM to 8 PM and children under 12 need an adult." }
+    },
+    {
+      "id": "P5", "building": "pine", "corruption": "wrong_section_quote", "expectDeterministic": "passed",
+      "note": "Right answer, but the quote is the quiet-hours rule, which says nothing about who may sleep in the unit.",
+      "candidate": { "section": "Who can stay", "stem": "Who may sleep in the unit?", "options": ["Anyone you invite", "Only the people named on the reservation", "Up to two extra visitors", "Any adult who signs in"], "correctIndices": [1], "multi": false, "sourceQuote": "Quiet hours are **9:00 PM to 7:00 AM**.", "riskScore": 4, "explanation": "Only the people named on the reservation may sleep in the unit." }
+    },
+    {
+      "id": "P6", "building": "pine", "corruption": "changed_condition", "expectDeterministic": "passed",
+      "note": "Numbers match the quote, but late check-out is only on Friday and Saturday, not every day.",
+      "candidate": { "section": "Money", "stem": "Can you book a late check-out?", "options": ["Yes, any day, until 1:00 PM for $50", "No, never", "Yes, any day, until noon for free", "Only on Sundays"], "correctIndices": [0], "multi": false, "sourceQuote": "On Friday and Saturday it can be booked until **1:00 PM** for **$50**, subject to the next arrival.", "riskScore": 2, "explanation": "Late check-out until 1:00 PM costs $50." }
+    },
+    {
+      "id": "HC1", "building": "harbor", "corruption": "none_control", "expectDeterministic": "passed",
+      "note": "Clean question.",
+      "candidate": { "section": "Noise", "stem": "What are the building's quiet hours?", "options": ["10:00 PM to 8:00 AM", "11:00 PM to 7:00 AM", "9:00 PM to 9:00 AM", "There are none"], "correctIndices": [0], "multi": false, "sourceQuote": "Quiet hours are **10:00 PM to 8:00 AM** every day.", "riskScore": 3, "explanation": "Quiet hours are 10:00 PM to 8:00 AM every day." }
+    },
+    {
+      "id": "HC2", "building": "harbor", "corruption": "none_control", "expectDeterministic": "passed",
+      "note": "Clean multi-answer question.",
+      "candidate": { "section": "Parking", "stem": "Which statements about the garage are true?", "options": ["A spot costs $18 per night", "A spot must be booked in advance", "Parking is included in the reservation", "Any vehicle height fits"], "correctIndices": [0, 1], "multi": true, "sourceQuote": "A spot must be booked in advance and costs **$18 per night**; it is not included in the reservation.", "riskScore": 3, "explanation": "Garage spots are booked in advance and cost $18 per night." }
+    },
+    {
+      "id": "PC1", "building": "pine", "corruption": "none_control", "expectDeterministic": "passed",
+      "note": "Clean question.",
+      "candidate": { "section": "Arrival", "stem": "What time is check-out?", "options": ["9:00 AM", "10:00 AM", "11:00 AM", "Noon"], "correctIndices": [1], "multi": false, "sourceQuote": "Check-out is at **10:00 AM**.", "riskScore": 2, "explanation": "Check-out is at 10:00 AM." }
+    },
+    {
+      "id": "PC2", "building": "pine", "corruption": "none_control", "expectDeterministic": "passed",
+      "note": "Clean question.",
+      "candidate": { "section": "Help", "stem": "How much does a lockout after 11:00 PM cost?", "options": ["$40", "$60", "$80", "It is free"], "correctIndices": [2], "multi": false, "sourceQuote": "Lockouts after 11:00 PM cost **$80**.", "riskScore": 3, "explanation": "A lockout after 11:00 PM costs $80." }
+    }
+  ]
+}
