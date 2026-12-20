@@ -72,6 +72,7 @@ export function attemptDetail(db: Db, attemptId: string) {
         position: i + 1,
         id: q.id,
         section: q.section,
+        riskScore: q.riskScore,
         stem: q.stem,
         options: q.options,
         multi: q.multi,

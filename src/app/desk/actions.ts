@@ -8,6 +8,8 @@ import { env } from "@/lib/env";
 import { pipelineDepsFromEnv } from "@/lib/generation/factory";
 import { AppError } from "@/lib/errors";
 import { generateBank } from "@/lib/services/bank";
+import { lintAskFrom, lintRules } from "@/lib/services/lint";
+import { generatorsFromEnv } from "@/lib/generation/providers";
 
 export type GenerateState = { message: string; ok: boolean } | null;
 
@@ -27,5 +29,20 @@ export async function generateAction(_prev: GenerateState, form: FormData): Prom
     return { ok: true, message: `${run.outcome}: ${counts}${run.warning ? `. ${run.warning}` : ""}` };
   } catch (err) {
     return { ok: false, message: err instanceof AppError ? `${err.code}: ${err.message}` : "Generation failed; see server log" };
+  }
+}
+
+/** One LLM call: phrases in the served rules a guest could misread, stored on that rules version. */
+export async function lintAction(_prev: GenerateState, form: FormData): Promise<GenerateState> {
+  if (checkBasic((await headers()).get("authorization"), env().ADMIN_TOKEN) !== "ok") {
+    return { ok: false, message: "Not authorized" };
+  }
+  const slug = String(form.get("slug") ?? "");
+  try {
+    const row = await lintRules(getDb(), slug, lintAskFrom(generatorsFromEnv(env())));
+    revalidatePath("/desk", "layout");
+    return { ok: true, message: `${row.items.length} finding(s) by ${row.provider}/${row.model}; ${row.dropped} dropped (quote not in the rules)` };
+  } catch (err) {
+    return { ok: false, message: err instanceof AppError ? `${err.code}: ${err.message}` : "Lint failed; see server log" };
   }
 }

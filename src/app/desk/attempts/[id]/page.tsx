@@ -8,6 +8,7 @@ import { RuleQuote } from "@/components/rule-quote";
 import { AppError } from "@/lib/errors";
 import { formatPercent } from "@/lib/scoring";
 import { attemptDetail } from "@/lib/services/history";
+import { checkInBriefing } from "@/lib/quiz/briefing";
 import { cn } from "@/lib/utils";
 
 function load(id: string) {
@@ -27,6 +28,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const d = load(id);
   if (!d) notFound();
   const totalWeight = d.questions.reduce((s, q) => s + q.weight, 0);
+  const briefing = checkInBriefing(d.questions.filter((q) => q.score !== null && q.score < d.maxPoints));
 
   return (
     <div className="space-y-10">
@@ -51,6 +53,28 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           {d.servedFromFallback && " · served from an older bank"}
         </MonoLabel>
       </div>
+
+      {d.status === "submitted" && (
+        <section className="space-y-3">
+          <h2 className="font-display text-2xl font-light">Check-in briefing</h2>
+          <MonoLabel>only the rules&apos; own words and the stored explanations, costliest first · no AI-written text</MonoLabel>
+          {briefing.lines.length === 0 ? (
+            <p className="text-sm text-ink-2">Nothing to brief: every answer was right.</p>
+          ) : (
+            <ol className="space-y-3">
+              {briefing.lines.map((l) => (
+                <li key={l.sourceQuote} className="space-y-1 rounded-2xl bg-card p-4">
+                  <MonoLabel className="uppercase">
+                    {l.section} · risk {l.riskScore}
+                  </MonoLabel>
+                  <RuleQuote quote={l.sourceQuote} />
+                  <p className="text-sm text-ink-2">{l.explanation}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="font-display text-2xl font-light">Attempts by this guest</h2>
