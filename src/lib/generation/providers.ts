@@ -34,6 +34,7 @@ export interface CandidateGenerator {
   generate(req: GenerateRequest): Promise<GenerateResponse>;
   /** The AI SDK model, when there is one (used by the llm verifier). */
   readonly languageModel?: LanguageModel;
+  readonly providerOptions?: Record<string, Record<string, string | number | boolean>>;
 }
 
 export type ProviderFailureKind = "timeout" | "rate_limit" | "http_error" | "malformed" | "network" | "unknown";
@@ -124,6 +125,7 @@ export function aiSdkGenerator(
     provider,
     model,
     languageModel,
+    providerOptions,
     async generate({ markdown, feedback, signal }) {
       try {
         const result = await generateText({

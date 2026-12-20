@@ -28,7 +28,12 @@ it("live pipeline", async () => {
     `\nproviders: ${deps.generators.map((g) => `${g.provider}/${g.model}`).join(" → ")} | verifier: ${deps.verifier.name}\n`,
   );
 
-  for (const [name, url] of targets) {
+  const pauseMs = Number(process.env.LIVE_PAUSE_MS ?? 0);
+  for (const [i, [name, url]] of targets.entries()) {
+    if (i > 0 && pauseMs > 0) {
+      process.stdout.write(`\n(pausing ${pauseMs / 1000} s so the Groq per-minute window resets)\n`);
+      await new Promise((r) => setTimeout(r, pauseMs));
+    }
     if (!url) throw new Error(`${name}: rules URL missing in .env`);
     const r = await runPipeline({ rulesUrl: url, force: true }, { ...deps, fetchImpl });
     const verified = r.questions.filter((q) => q.verifierVerdict);
@@ -40,7 +45,7 @@ it("live pipeline", async () => {
         `\n== ${name}: ${r.outcome}${r.warning ? ` (${r.warning})` : ""}${r.error ? ` ${r.error.code}: ${r.error.message}` : ""}`,
         `   hash ${r.rules?.contentHash.slice(0, 12) ?? "-"} | sections ${r.sections.length} | ${s.latencyMs} ms | attempts ${s.generateAttempts}`,
         `   calls: ${s.providerCalls.map((c) => `#${c.attempt} ${c.provider}/${c.model} ${c.ok ? `ok ${c.candidates} cand${c.salvaged ? " (salvaged)" : ""}` : `${c.failure}${c.message ? ` "${c.message.slice(0, 120)}"` : ""}`} ${c.latencyMs}ms${c.finishReason ? ` finish=${c.finishReason}` : ""}${c.tokens ? ` tok in/out/reason ${c.tokens.input}/${c.tokens.output}/${c.tokens.reasoning}` : ""}`).join(" | ")}`,
-        `   used: ${s.provider ?? "-"}/${s.model ?? "-"} | generation tokens ${s.generationTokens.total} | verifier ${s.verifier}${s.verifierModel ? ` (${s.verifierModel})` : ""} ${s.verifierLatencyMs}ms, tokens ${s.verifierTokens.total}`,
+        `   used: ${s.provider ?? "-"}/${s.model ?? "-"} | generation tokens ${s.generationTokens.total} | verifier ${s.verifier}${s.verifierModel ? ` (${s.verifierModel}, independent=${s.verifierIndependent})` : ""} ${s.verifierLatencyMs}ms, tokens ${s.verifierTokens.total}`,
         `   candidates ${s.candidates} → approved ${s.approved}, review ${s.review}, rejected ${s.rejected}`,
         `   rejected by reason: ${JSON.stringify(s.rejectedByReason)}`,
         `   verifier verdicts: ${verified.length ? `${JSON.stringify(verdicts)} | confidence min ${conf[0]} / median ${conf[Math.floor(conf.length / 2)]} / max ${conf[conf.length - 1]}` : "n/a"}`,

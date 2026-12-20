@@ -1,0 +1,126 @@
+### Briefed API — run top to bottom with the VS Code REST Client extension.
+### Prerequisites: npm run db:migrate && npm run db:seed && npm run dev
+### Set @adminToken to the ADMIN_TOKEN in your .env (never commit it).
+
+@base = http://localhost:3000/api
+@adminToken = paste-your-ADMIN_TOKEN-here
+
+###############################################################################
+# Admin (Bearer ADMIN_TOKEN). Not real auth: see README "NOT BUILT".
+###############################################################################
+
+### Status: active provider, fallback, masked keys, last generation run per building
+GET {{base}}/status
+Authorization: Bearer {{adminToken}}
+
+### List buildings
+GET {{base}}/buildings
+Authorization: Bearer {{adminToken}}
+
+### Register a building (409 if the slug exists; the seed already created these two)
+POST {{base}}/buildings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "slug": "harbor-lofts",
+  "name": "Harbor Lofts",
+  "rulesUrl": "https://gist.githubusercontent.com/niccolasparra/5c77cb78c7a27b9ab20a83c201150877/raw/house-rules-harbor-lofts.md"
+}
+
+### Generate the bank (reuses it when the rules hash is unchanged)
+POST {{base}}/buildings/harbor-lofts/generate
+Authorization: Bearer {{adminToken}}
+
+### Force regeneration (one LLM call; ~10-15 s with Gemini)
+POST {{base}}/buildings/pine-court/generate?force=true
+Authorization: Bearer {{adminToken}}
+
+### Bank: approved, review and rejected questions with reasons, plus the rules document
+GET {{base}}/buildings/harbor-lofts/bank
+Authorization: Bearer {{adminToken}}
+
+###############################################################################
+# Guest flow (no login: the token is the credential)
+###############################################################################
+
+### Create an attempt for a guest
+# @name created
+POST {{base}}/attempts
+Content-Type: application/json
+
+{
+  "buildingSlug": "harbor-lofts",
+  "guestName": "Ana Ruiz",
+  "reservationRef": "HL-1001"
+}
+
+###
+@token = {{created.response.body.token}}
+
+### Open the attempt (reload returns the same questions and saved answers; no correct answers)
+# @name attempt
+GET {{base}}/attempts/{{token}}
+
+###
+@q1 = {{attempt.response.body.questions[0].id}}
+@q2 = {{attempt.response.body.questions[1].id}}
+
+### Answer a question (upsert; [] clears it)
+PUT {{base}}/attempts/{{token}}/answers/{{q1}}
+Content-Type: application/json
+
+{ "selectedIndices": [0] }
+
+### Change the answer (same row, updated)
+PUT {{base}}/attempts/{{token}}/answers/{{q1}}
+Content-Type: application/json
+
+{ "selectedIndices": [1] }
+
+### Invalid selection → 400 VALIDATION / INVALID_SELECTION
+PUT {{base}}/attempts/{{token}}/answers/{{q2}}
+Content-Type: application/json
+
+{ "selectedIndices": [7] }
+
+### Submit: scores, final score (weighted), percent, passed, explanation + quote for missed questions
+POST {{base}}/attempts/{{token}}/submit
+
+### Answer after submit → 409 ATTEMPT_SUBMITTED
+PUT {{base}}/attempts/{{token}}/answers/{{q1}}
+Content-Type: application/json
+
+{ "selectedIndices": [0] }
+
+### Retake: new token linked to the previous attempt (which is kept)
+# @name retake
+POST {{base}}/attempts/{{token}}/retake
+
+###############################################################################
+# Front desk (Bearer ADMIN_TOKEN)
+###############################################################################
+
+### Latest attempt per guest, with the rules to brief at check-in
+GET {{base}}/admin/attempts?building=harbor-lofts
+Authorization: Bearer {{adminToken}}
+
+### Most-missed questions and sections, most-chosen wrong option
+GET {{base}}/admin/insights?building=harbor-lofts
+Authorization: Bearer {{adminToken}}
+
+###############################################################################
+# Errors (all share { "error": { "code", "message" } })
+###############################################################################
+
+### 401 without the admin token
+GET {{base}}/status
+
+### 404 unknown attempt
+GET {{base}}/attempts/does-not-exist
+
+### 400 invalid body
+POST {{base}}/attempts
+Content-Type: application/json
+
+{ "buildingSlug": "Harbor Lofts!", "guestName": "" }

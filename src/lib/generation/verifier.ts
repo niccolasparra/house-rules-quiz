@@ -20,6 +20,7 @@ export interface Verifier {
     questions: readonly Candidate[],
     markdown: string,
     signal: AbortSignal,
+    context?: { generatorProvider?: string },
   ): Promise<VerifyOutput>;
 }
 
@@ -30,6 +31,8 @@ export type VerifyOutput = {
   model?: string;
   /** True when no verifier model could answer: results are all "ambiguous" placeholders. */
   unavailable?: boolean;
+  /** False when the verdicts came from the same provider that generated the questions. */
+  independent?: boolean;
 };
 
 export const APPROVE_CONFIDENCE = 0.9;
@@ -65,18 +68,29 @@ const verifySchema = z.object({
   ),
 });
 
-export type VerifierModel = { label: string; model: LanguageModel };
+export type VerifierModel = {
+  label: string;
+  provider: string;
+  model: LanguageModel;
+  providerOptions?: Record<string, Record<string, string | number | boolean>>;
+};
 
 /**
  * Second opinion from a model: does the quote support the marked answer, and is any
- * distractor also true? One batched call for the whole bank (free tiers are rate limited),
- * trying each configured model in order (same chain as generation).
+ * distractor also true? One batched call for the whole bank (free tiers are rate limited).
+ * Independence first: models from a provider OTHER than the one that generated the questions are
+ * tried first; the same provider is only a fallback, and the output says so (`independent: false`).
  * If every model fails, all questions become "ambiguous" (→ review), never approved.
  */
 export function llmVerifier(models: readonly VerifierModel[], log: (msg: string) => void = console.warn): Verifier {
   return {
     name: "llm",
-    async verify(questions, markdown, signal) {
+    async verify(questions, markdown, signal, context) {
+      const generator = context?.generatorProvider;
+      const ordered = [
+        ...models.filter((m) => m.provider !== generator),
+        ...models.filter((m) => m.provider === generator),
+      ];
       const payload = questions.map((q, index) => ({
         index,
         stem: q.stem,
@@ -85,7 +99,11 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
         sourceQuote: q.sourceQuote,
       }));
       let usage: TokenCounts | undefined;
-      for (const { label, model } of models) {
+      for (const { label, provider, model, providerOptions } of ordered) {
+        const independent = generator === undefined ? undefined : provider !== generator;
+        if (independent === false) {
+          log(`[verifier] no independent verifier answered; falling back to the generator's provider (${label})`);
+        }
         try {
           const result = await generateText({
             model,
@@ -94,8 +112,11 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
             output: Output.object({ schema: verifySchema }),
             abortSignal: signal,
             maxRetries: 0,
-            maxOutputTokens: 3_000, // ~40 tokens per verdict; 20 verdicts fit easily
+            // ~30 tokens per verdict + some reasoning. Kept low because Groq's free tier counts
+            // input (~4K here) + max output against 8K tokens/minute.
+            maxOutputTokens: 2_000,
             temperature: 0,
+            providerOptions,
           });
           usage = addTokens(usage ?? ZERO_TOKENS, tokensFrom(result.usage));
           const byIndex = new Map(result.output.results.map((r) => [r.index, r]));
@@ -104,7 +125,7 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
             if (!r) return { verdict: "ambiguous", confidence: 0 };
             return { verdict: r.verdict, confidence: Math.min(1, Math.max(0, r.confidence)) };
           });
-          return { results, usage, model: label };
+          return { results, usage, model: label, independent };
         } catch (err) {
           if (signal.aborted) break;
           log(`[verifier] ${label} failed (${err instanceof Error ? err.message.slice(0, 160) : String(err)}); trying next model`);

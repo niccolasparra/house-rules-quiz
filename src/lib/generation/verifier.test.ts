@@ -38,7 +38,7 @@ describe("llm verifier", () => {
         }),
       ),
     });
-    const { results: out, usage } = await llmVerifier([{ label: "m", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
+    const { results: out, usage } = await llmVerifier([{ label: "m", provider: "google", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
     expect(usage?.total).toBe(200);
     expect(out).toEqual([
       { verdict: "supported", confidence: 0.97 },
@@ -49,7 +49,7 @@ describe("llm verifier", () => {
 
   it("a failing verifier sends everything to review, never to approved", async () => {
     const model = new MockLanguageModelV4({ doGenerate: textResult("garbage") });
-    const out = await llmVerifier([{ label: "m", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
+    const out = await llmVerifier([{ label: "m", provider: "google", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
     expect(out.unavailable).toBe(true);
     expect(out.results.every((r) => statusFromVerdict(r) === "review")).toBe(true);
   });
@@ -65,13 +65,69 @@ describe("llm verifier", () => {
     });
     const out = await llmVerifier(
       [
-        { label: "groq/x", model: limited },
-        { label: "google/y", model: ok },
+        { label: "groq/x", provider: "groq", model: limited },
+        { label: "google/y", provider: "google", model: ok },
       ],
       silent,
     ).verify(qs, harbor, AbortSignal.timeout(1000));
     expect(out.model).toBe("google/y");
     expect(out.results.every((r) => statusFromVerdict(r) === "approved")).toBe(true);
+  });
+
+  it("prefers a provider other than the generator's, and records independence", async () => {
+    const answer = () =>
+      new MockLanguageModelV4({
+        doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+      });
+    const google = answer();
+    const groq = answer();
+    const verifier = llmVerifier(
+      [
+        { label: "google/g", provider: "google", model: google },
+        { label: "groq/q", provider: "groq", model: groq },
+      ],
+      silent,
+    );
+    const out = await verifier.verify(qs, harbor, AbortSignal.timeout(1000), { generatorProvider: "google" });
+    expect(out).toMatchObject({ model: "groq/q", independent: true });
+    expect(google.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("falls back to the generator's own provider when the independent one is down, and says so", async () => {
+    const down = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new APICallError({ message: "429", url: "https://llm.test", requestBodyValues: {}, statusCode: 429 });
+      },
+    });
+    const same = new MockLanguageModelV4({
+      doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+    });
+    const out = await llmVerifier(
+      [
+        { label: "google/g", provider: "google", model: same },
+        { label: "groq/q", provider: "groq", model: down },
+      ],
+      silent,
+    ).verify(qs, harbor, AbortSignal.timeout(1000), { generatorProvider: "google" });
+    expect(out).toMatchObject({ model: "google/g", independent: false });
+  });
+
+  it("in the pipeline: the run records verifierIndependent", async () => {
+    const groqVerifier = new MockLanguageModelV4({
+      doGenerate: textResult(
+        JSON.stringify({ results: Array.from({ length: 19 }, (_, index) => ({ index, verdict: "supported", confidence: 0.95 })) }),
+      ),
+    });
+    const r = await runPipeline(
+      { rulesUrl: HARBOR_URL },
+      {
+        generators: [mockGenerator()],
+        verifier: llmVerifier([{ label: "groq/q", provider: "groq", model: groqVerifier }], silent),
+        fetchImpl: fakeFetch(),
+        log: silent,
+      },
+    );
+    expect(r.stats.verifierIndependent).toBe(true); // mock generated, groq verified
   });
 
   it("in the pipeline: an unavailable verifier does not trigger a second generation", async () => {
@@ -83,7 +139,7 @@ describe("llm verifier", () => {
       { rulesUrl: HARBOR_URL },
       {
         generators: [counting],
-        verifier: llmVerifier([{ label: "m", model: down }], silent),
+        verifier: llmVerifier([{ label: "m", provider: "google", model: down }], silent),
         fetchImpl: fakeFetch(),
         log: silent,
         findLatestBank: async () => null,
@@ -109,7 +165,7 @@ describe("llm verifier", () => {
     });
     const r = await runPipeline(
       { rulesUrl: HARBOR_URL },
-      { generators: [mockGenerator()], verifier: llmVerifier([{ label: "m", model }], silent), fetchImpl: fakeFetch(), log: silent },
+      { generators: [mockGenerator()], verifier: llmVerifier([{ label: "m", provider: "google", model }], silent), fetchImpl: fakeFetch(), log: silent },
     );
     expect(r.questions.filter((q) => q.status === "review")).toHaveLength(2);
     expect(r.questions.filter((q) => q.status === "approved")).toHaveLength(16);

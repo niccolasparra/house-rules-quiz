@@ -72,6 +72,8 @@ export type RunStats = {
   verifierTokens: TokenCounts;
   verifierLatencyMs: number;
   verifierModel: string | null;
+  /** null with verifier "none"; false if any verdict came from the generator's own provider. */
+  verifierIndependent: boolean | null;
 };
 
 export type PipelineResult = {
@@ -115,6 +117,7 @@ type Context = {
   verifierTokens: TokenCounts;
   verifierLatencyMs: number;
   verifierModel: string | null;
+  verifierIndependent: boolean | null;
   trace: PipelineResult["trace"];
 };
 
@@ -218,9 +221,16 @@ async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
   const signal = AbortSignal.timeout(ctx.deps.timeouts?.verifyMs ?? VERIFY_TIMEOUT_MS);
   const started = ctx.deps.now();
   const out: VerifyOutput =
-    passed.length > 0 ? await ctx.deps.verifier.verify(passed, ctx.rules!.markdown, signal) : { results: [] };
+        passed.length > 0
+      ? await ctx.deps.verifier.verify(passed, ctx.rules!.markdown, signal, {
+          generatorProvider: ctx.lastSuccess?.provider,
+        })
+      : { results: [] };
   const { results, usage } = out;
   if (out.model) ctx.verifierModel = out.model;
+  if (out.independent !== undefined) {
+    ctx.verifierIndependent = (ctx.verifierIndependent ?? true) && out.independent;
+  }
   ctx.verifierLatencyMs += Math.round(ctx.deps.now() - started);
   ctx.verifierTokens = addTokens(ctx.verifierTokens, usage);
   passed.forEach((candidate, i) => {
@@ -293,6 +303,7 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
     verifierTokens: ZERO_TOKENS,
     verifierLatencyMs: 0,
     verifierModel: null,
+    verifierIndependent: null,
   };
 
   let state: State = { name: "FETCH" };
@@ -319,6 +330,7 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
         verifierTokens: ctx.verifierTokens,
         verifierLatencyMs: ctx.verifierLatencyMs,
         verifierModel: ctx.verifierModel,
+        verifierIndependent: ctx.verifierIndependent,
       },
       trace: ctx.trace,
     } satisfies PipelineResult;
