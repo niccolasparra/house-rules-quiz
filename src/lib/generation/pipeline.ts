@@ -50,6 +50,7 @@ export type ProviderCall = {
   candidates?: number;
   salvaged?: boolean;
   tokens?: TokenCounts;
+  finishReason?: string;
   failure?: ProviderFailureKind | "empty";
   message?: string;
 };
@@ -168,7 +169,7 @@ async function generateState(ctx: Context, feedback?: string): Promise<State> {
     const signal = AbortSignal.timeout(ctx.deps.timeouts?.generateMs ?? GENERATE_TIMEOUT_MS);
     const base = { attempt: ctx.attempt, provider: gen.provider, model: gen.model };
     try {
-      const { candidates, salvaged, usage } = await gen.generate({ markdown, feedback, signal });
+      const { candidates, salvaged, usage, finishReason } = await gen.generate({ markdown, feedback, signal });
       ctx.generationTokens = addTokens(ctx.generationTokens, usage);
       const latencyMs = Math.round(ctx.deps.now() - started);
       if (candidates.length === 0) {
@@ -177,7 +178,10 @@ async function generateState(ctx: Context, feedback?: string): Promise<State> {
         ctx.deps.log(`[pipeline] ${gen.provider}/${gen.model} returned no candidates; trying next provider`);
         continue;
       }
-      ctx.calls.push({ ...base, ok: true, latencyMs, candidates: candidates.length, salvaged, tokens: usage });
+      ctx.calls.push({ ...base, ok: true, latencyMs, candidates: candidates.length, salvaged, tokens: usage, finishReason });
+      if (finishReason === "length") {
+        ctx.deps.log(`[pipeline] ${gen.provider}/${gen.model} hit the output token limit; candidates may be cut short`);
+      }
       ctx.lastSuccess = { provider: gen.provider, model: gen.model };
       ctx.candidateCount += candidates.length;
       return { name: "VALIDATE", raw: candidates };

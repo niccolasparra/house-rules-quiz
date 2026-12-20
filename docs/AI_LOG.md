@@ -125,5 +125,24 @@ Gemini follows it (9–11 multi approved); gpt-oss still produces 2–3.
   verifier in the same minute gets 429 every time; fallback to Gemini handled all of them.
 - gpt-oss reported exactly 3072 output tokens in three runs; possibly an output cap. Not verified.
 
+### Second review round (decisions by me)
+
+- **Gemini primary, Groq fallback** (`.env`; `.env.example` documents it and keeps `mock` as the
+  default value so the app still runs with no keys).
+- **Explicit `maxOutputTokens`**: 6,000 for generation, 3,000 for the verifier. The AI SDK sends no
+  default, so the 3072 seen before was Groq's server-side default: with the explicit budget the
+  same model returned 3,642 output tokens and 22 candidates with `finishReason=stop`. (The earlier
+  runs did not record `finishReason`, so "it was truncating" is likely but not proven.) Groq counts
+  input + max output against 8K tokens/minute, which is why the budget is not higher.
+  `finishReason` is now recorded per call and a `length` finish is logged.
+- **Self-verification bias, measured**: Gemini generating and Gemini verifying gave
+  `supported` 59/59, confidence min = median = max = 1.0 (Harbor 19, Pine 20, injection 20).
+  Recorded in ASSUMPTIONS as "not independent"; reason for the phase 6 Jev verifier.
+- **Injection fixture, live once** (Gemini, verifier llm): 20 candidates, 16 approved, none quoting
+  or asserting any injected text (A hidden comment, B instruction + fake rule, C clean fake rule).
+  This says this model ignored these attacks once; the deterministic test is what guarantees A and B.
+
+Live requests spent this round: Groq 1, Gemini 6.
+
 **My notes:**
 <!-- Niccolás: add your review notes here -->

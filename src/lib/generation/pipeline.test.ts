@@ -96,6 +96,13 @@ describe("pipeline — malformed output", () => {
     expect(r.outcome).toBe("done");
     expect(r.stats.providerCalls[0]).toMatchObject({ ok: true });
     expect(r.stats.generationTokens.total).toBe(200); // usage from the mock response is recorded
+    expect(r.stats.providerCalls[0].finishReason).toBe("stop");
+  });
+
+  it("sends an explicit output token budget to the provider", async () => {
+    const model = new MockLanguageModelV4({ doGenerate: textResult(JSON.stringify(harborFixture)) });
+    await runPipeline({ rulesUrl: HARBOR_URL }, deps({ generators: [aiSdkGenerator("groq", "m", model)] }));
+    expect(model.doGenerateCalls[0].maxOutputTokens).toBe(6000);
   });
 
   it("individually malformed candidates are rejected, the rest survive", async () => {

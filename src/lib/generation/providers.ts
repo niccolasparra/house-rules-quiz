@@ -10,10 +10,22 @@ import { GENERATION_SYSTEM, generationPrompt } from "./prompt";
 import { tokensFrom, type TokenCounts } from "./types";
 
 export const GENERATE_TIMEOUT_MS = 30_000;
+/**
+ * Explicit output budget for 20 candidates. Largest output seen live: ~4.3K tokens (Gemini).
+ * Groq's free tier counts input (~1.5K) + max tokens against 8K tokens/minute, so the budget
+ * must stay below ~6.5K or every Groq call is refused up front.
+ */
+export const GENERATE_MAX_OUTPUT_TOKENS = 6_000;
 
 export type GenerateRequest = { markdown: string; feedback?: string; signal: AbortSignal };
 /** Raw, unvalidated candidates. `salvaged` = recovered from text the SDK could not parse. */
-export type GenerateResponse = { candidates: unknown[]; salvaged: boolean; usage?: TokenCounts };
+export type GenerateResponse = {
+  candidates: unknown[];
+  salvaged: boolean;
+  usage?: TokenCounts;
+  /** "length" means the output hit maxOutputTokens and was cut off. */
+  finishReason?: string;
+};
 
 /** One provider + model. The pipeline tries a list of these in order. */
 export interface CandidateGenerator {
@@ -121,14 +133,22 @@ export function aiSdkGenerator(
           output: Output.object({ schema: providerSchema }),
           abortSignal: signal,
           maxRetries: 0, // fallback is ours: a 429 should move on, not wait
+          maxOutputTokens: GENERATE_MAX_OUTPUT_TOKENS,
           temperature: 0.4,
           providerOptions,
         });
-        return { candidates: result.output.questions, salvaged: false, usage: tokensFrom(result.usage) };
+        return {
+          candidates: result.output.questions,
+          salvaged: false,
+          usage: tokensFrom(result.usage),
+          finishReason: result.finishReason,
+        };
       } catch (err) {
         if (NoObjectGeneratedError.isInstance(err)) {
           const salvaged = salvageCandidates(err.text);
-          if (salvaged) return { candidates: salvaged, salvaged: true, usage: tokensFrom(err.usage) };
+          if (salvaged) {
+            return { candidates: salvaged, salvaged: true, usage: tokensFrom(err.usage), finishReason: err.finishReason };
+          }
         }
         throw classifyError(err, signal);
       }

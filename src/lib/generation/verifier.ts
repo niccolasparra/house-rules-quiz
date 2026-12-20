@@ -94,6 +94,7 @@ export function llmVerifier(models: readonly VerifierModel[], log: (msg: string)
             output: Output.object({ schema: verifySchema }),
             abortSignal: signal,
             maxRetries: 0,
+            maxOutputTokens: 3_000, // ~40 tokens per verdict; 20 verdicts fit easily
             temperature: 0,
           });
           usage = addTokens(usage ?? ZERO_TOKENS, tokensFrom(result.usage));
