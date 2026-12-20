@@ -252,5 +252,5 @@ produced, what I changed or rejected, and why: [`docs/AI_LOG.md`](docs/AI_LOG.md
 
 ## TIME SPENT
 
-About 2 h 40 min, measured from the first commit (11:12 Bogotá time, Dec 20 2026) to the last code commit
-(13:50, Phase 6D). The phase commits on `main` carry their timestamps.
+About 4 h 15 min, measured from the first commit (11:12 Bogotá time, Dec 20 2026) to the last commit of the
+final pass (15:27). The phase commits on `main` carry their timestamps.
