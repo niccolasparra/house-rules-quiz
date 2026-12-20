@@ -3,12 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { DisplayTitle, MonoLabel } from "@/components/display-title";
+import { Code, Disclosure, PageTitle, Pill } from "@/components/desk/ui";
 import { AppError } from "@/lib/errors";
 import { blocksForQuote, documentBlocks } from "@/lib/quiz/rules-document";
 import { getBankView } from "@/lib/services/bank";
 import { latestLint } from "@/lib/services/lint";
-import { RuleQuote } from "@/components/rule-quote";
 import { LintButton } from "./lint-button";
 import { GenerateButton } from "../../generate-button";
 import { BankExplorer, type BankQuestion } from "./bank-explorer";
@@ -51,67 +50,72 @@ async function Bank({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-3">
-          <Link href={`/desk?building=${bank.building.slug}`} className="text-sm text-ink-2 hover:text-ink">
-            ← {bank.building.name}
-          </Link>
-          <DisplayTitle accent="rules" className="text-4xl sm:text-5xl">
-            Questions, against the{" "}
-          </DisplayTitle>
-          <MonoLabel>
-            rules {bank.ruleVersion.contentHash.slice(0, 12)} · fetched {bank.ruleVersion.fetchedAt.slice(0, 16).replace("T", " ")} ·{" "}
-            {grounded}/{approved.length} approved quotes located in the text
-          </MonoLabel>
-          {bank.review.length > 0 && (
-            <p className="text-sm text-gold">
-              {bank.review.length} question{bank.review.length === 1 ? "" : "s"} in the review queue: the verifier was unsure
-              (ambiguous, or an option in the review band). They are never shown to guests.
-            </p>
-          )}
-          {bank.servedFromFallback && (
-            <p className="text-sm text-error">Guests are being served an older bank: the newest rules failed to generate.</p>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <Link href={`/desk/history/${bank.building.slug}`} className="text-sm text-ink-2 hover:text-ink">
-            Rules and bank history →
+      <div className="rise flex flex-wrap items-end justify-between gap-4">
+        <PageTitle
+          back={{ href: `/desk?building=${bank.building.slug}`, label: bank.building.name }}
+          meta={`${approved.length} questions served · every quote found in the rules: ${grounded} of ${approved.length}`}
+        >
+          Questions against the rules
+        </PageTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/desk/history/${bank.building.slug}`} className="rounded-full px-3 py-2 text-sm text-ink-2 transition-colors hover:bg-secondary hover:text-ink">
+            History
           </Link>
           <GenerateButton slug={bank.building.slug} force label="Regenerate" />
         </div>
       </div>
-      <section className="space-y-4 rounded-2xl bg-card p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-light">Rules a guest could misread</h2>
-            <MonoLabel>
+      {(bank.review.length > 0 || bank.servedFromFallback) && (
+        <div className="flex flex-wrap gap-2">
+          {bank.review.length > 0 && (
+            <Pill tone="gold">
+              {bank.review.length} in the review queue · never shown to guests
+            </Pill>
+          )}
+          {bank.servedFromFallback && <Pill tone="error">Guests get an older bank: the newest rules failed</Pill>}
+        </div>
+      )}
+
+      <section className="rise surface space-y-4 p-5" style={{ animationDelay: "60ms" }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Rules a guest could misread</h2>
+            <p className="text-xs text-ink-2">
               {lint
-                ? `${lint.items.length} finding(s) · ${lint.provider}/${lint.model} · ${lint.createdAt.slice(0, 16).replace("T", " ")} · ${lint.dropped} dropped: quote not in the rules`
-                : "not linted yet for this rules version · one LLM call"}
-            </MonoLabel>
+                ? `${lint.items.length} found · ${lint.provider}/${lint.model} · ${lint.createdAt.slice(0, 16).replace("T", " ")}`
+                : "Not checked yet for this version of the rules"}
+            </p>
           </div>
-          <LintButton slug={bank.building.slug} label={lint ? "Lint again" : "Lint the rules"} />
+          <LintButton slug={bank.building.slug} label={lint ? "Check again" : "Check the rules"} />
         </div>
         {lint && lint.items.length === 0 && <p className="text-sm text-ink-2">No ambiguous phrases found.</p>}
-        <ul className="space-y-4">
-          {lint?.items.map((item, i) => (
-            <li key={i} className="space-y-2 border-t border-border pt-4">
-              <RuleQuote quote={item.quote} />
-              <p className="text-sm text-ink-2">{item.issue}</p>
-              <p className="text-sm">
-                <span className="mr-2 font-mono text-xs text-gold">suggested</span>
-                {item.suggestion}
-              </p>
-            </li>
-          ))}
-        </ul>
+        {lint && lint.items.length > 0 && (
+          <ul className="divide-y divide-border/70">
+            {lint.items.map((item, i) => (
+              <li key={i} className="py-3 first:pt-0 last:pb-0">
+                <Disclosure summary={<p className="text-sm font-medium">{item.quote.replace(/\*\*/g, "")}</p>}>
+                  <div className="space-y-2 pb-1 text-sm">
+                    <p className="text-ink-2">{item.issue}</p>
+                    <p>
+                      <Pill tone="gold" className="mr-2">Suggested</Pill>
+                      {item.suggestion}
+                    </p>
+                  </div>
+                </Disclosure>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
       <BankExplorer
         blocks={doc.blocks}
         approved={approved}
         review={bank.review.map(toView)}
         rejected={bank.rejected.map(toView)}
       />
+      <p className="text-xs text-ink-2">
+        Rules version <Code>{bank.ruleVersion.contentHash.slice(0, 12)}</Code> fetched {bank.ruleVersion.fetchedAt.slice(0, 16).replace("T", " ")}
+      </p>
     </div>
   );
 }
