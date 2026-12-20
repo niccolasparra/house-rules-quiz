@@ -95,6 +95,7 @@ describe("pipeline — malformed output", () => {
     const r = await runPipeline({ rulesUrl: HARBOR_URL }, deps({ generators: [aiSdkGenerator("groq", "m", model)] }));
     expect(r.outcome).toBe("done");
     expect(r.stats.providerCalls[0]).toMatchObject({ ok: true });
+    expect(r.stats.generationTokens.total).toBe(200); // usage from the mock response is recorded
   });
 
   it("individually malformed candidates are rejected, the rest survive", async () => {

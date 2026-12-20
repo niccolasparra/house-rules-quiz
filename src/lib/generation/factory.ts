@@ -11,8 +11,10 @@ export function pipelineDepsFromEnv(
   const generators = generatorsFromEnv(env);
   let verifier: Verifier = noneVerifier;
   if (env.VERIFIER === "llm") {
-    const model = generators.find((g) => g.languageModel)?.languageModel;
-    if (model) verifier = llmVerifier(model, log);
+    const models = generators.flatMap((g) =>
+      g.languageModel ? [{ label: `${g.provider}/${g.model}`, model: g.languageModel }] : [],
+    );
+    if (models.length > 0) verifier = llmVerifier(models, log);
     else log("[pipeline] VERIFIER=llm but no real provider is configured; using verifier 'none'");
   }
   return { generators, verifier, log };

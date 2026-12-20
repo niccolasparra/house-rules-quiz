@@ -7,12 +7,13 @@ import harborFixture from "../../../fixtures/mock-generation/harbor-lofts.json";
 import pineFixture from "../../../fixtures/mock-generation/pine-court.json";
 import type { Env, ProviderName } from "../env";
 import { GENERATION_SYSTEM, generationPrompt } from "./prompt";
+import { tokensFrom, type TokenCounts } from "./types";
 
 export const GENERATE_TIMEOUT_MS = 30_000;
 
 export type GenerateRequest = { markdown: string; feedback?: string; signal: AbortSignal };
 /** Raw, unvalidated candidates. `salvaged` = recovered from text the SDK could not parse. */
-export type GenerateResponse = { candidates: unknown[]; salvaged: boolean };
+export type GenerateResponse = { candidates: unknown[]; salvaged: boolean; usage?: TokenCounts };
 
 /** One provider + model. The pipeline tries a list of these in order. */
 export interface CandidateGenerator {
@@ -123,11 +124,11 @@ export function aiSdkGenerator(
           temperature: 0.4,
           providerOptions,
         });
-        return { candidates: result.output.questions, salvaged: false };
+        return { candidates: result.output.questions, salvaged: false, usage: tokensFrom(result.usage) };
       } catch (err) {
         if (NoObjectGeneratedError.isInstance(err)) {
           const salvaged = salvageCandidates(err.text);
-          if (salvaged) return { candidates: salvaged, salvaged: true };
+          if (salvaged) return { candidates: salvaged, salvaged: true, usage: tokensFrom(err.usage) };
         }
         throw classifyError(err, signal);
       }

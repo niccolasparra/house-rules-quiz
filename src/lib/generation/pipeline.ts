@@ -2,9 +2,9 @@ import { FETCH_TIMEOUT_MS, RulesFetchError, fetchRules, type FetchedRules } from
 import { splitSections } from "./normalize";
 import { GENERATE_TIMEOUT_MS, classifyError, type CandidateGenerator, type ProviderFailureKind } from "./providers";
 import { BANK_SIZE, MIN_BANK_FOR_QUIZ, selectBank } from "./select";
-import type { Candidate, EvaluatedQuestion, RejectionReason } from "./types";
+import { ZERO_TOKENS, addTokens, type Candidate, type EvaluatedQuestion, type RejectionReason, type TokenCounts } from "./types";
 import { countByReason, validateCandidates } from "./validate";
-import { statusFromVerdict, type Verifier } from "./verifier";
+import { statusFromVerdict, type Verifier, type VerifyOutput } from "./verifier";
 
 /**
  * Generation pipeline as a small, explicit state machine:
@@ -49,6 +49,7 @@ export type ProviderCall = {
   latencyMs: number;
   candidates?: number;
   salvaged?: boolean;
+  tokens?: TokenCounts;
   failure?: ProviderFailureKind | "empty";
   message?: string;
 };
@@ -65,6 +66,11 @@ export type RunStats = {
   rejected: number;
   rejectedByReason: Partial<Record<RejectionReason, number>>;
   verifier: Verifier["name"];
+  /** Tokens spent on generation calls (all attempts, all providers that answered). */
+  generationTokens: TokenCounts;
+  verifierTokens: TokenCounts;
+  verifierLatencyMs: number;
+  verifierModel: string | null;
 };
 
 export type PipelineResult = {
@@ -104,6 +110,10 @@ type Context = {
   evaluated: EvaluatedQuestion[];
   candidateCount: number;
   lastSuccess?: { provider: string; model: string };
+  generationTokens: TokenCounts;
+  verifierTokens: TokenCounts;
+  verifierLatencyMs: number;
+  verifierModel: string | null;
   trace: PipelineResult["trace"];
 };
 
@@ -158,15 +168,16 @@ async function generateState(ctx: Context, feedback?: string): Promise<State> {
     const signal = AbortSignal.timeout(ctx.deps.timeouts?.generateMs ?? GENERATE_TIMEOUT_MS);
     const base = { attempt: ctx.attempt, provider: gen.provider, model: gen.model };
     try {
-      const { candidates, salvaged } = await gen.generate({ markdown, feedback, signal });
+      const { candidates, salvaged, usage } = await gen.generate({ markdown, feedback, signal });
+      ctx.generationTokens = addTokens(ctx.generationTokens, usage);
       const latencyMs = Math.round(ctx.deps.now() - started);
       if (candidates.length === 0) {
-        ctx.calls.push({ ...base, ok: false, latencyMs, failure: "empty", message: "No candidates returned" });
+        ctx.calls.push({ ...base, ok: false, latencyMs, tokens: usage, failure: "empty", message: "No candidates returned" });
         failures.push(`${gen.provider}/${gen.model}: empty`);
         ctx.deps.log(`[pipeline] ${gen.provider}/${gen.model} returned no candidates; trying next provider`);
         continue;
       }
-      ctx.calls.push({ ...base, ok: true, latencyMs, candidates: candidates.length, salvaged });
+      ctx.calls.push({ ...base, ok: true, latencyMs, candidates: candidates.length, salvaged, tokens: usage });
       ctx.lastSuccess = { provider: gen.provider, model: gen.model };
       ctx.candidateCount += candidates.length;
       return { name: "VALIDATE", raw: candidates };
@@ -201,7 +212,13 @@ function validateState(ctx: Context, raw: unknown[]): State {
 
 async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
   const signal = AbortSignal.timeout(ctx.deps.timeouts?.verifyMs ?? VERIFY_TIMEOUT_MS);
-  const results = passed.length > 0 ? await ctx.deps.verifier.verify(passed, ctx.rules!.markdown, signal) : [];
+  const started = ctx.deps.now();
+  const out: VerifyOutput =
+    passed.length > 0 ? await ctx.deps.verifier.verify(passed, ctx.rules!.markdown, signal) : { results: [] };
+  const { results, usage } = out;
+  if (out.model) ctx.verifierModel = out.model;
+  ctx.verifierLatencyMs += Math.round(ctx.deps.now() - started);
+  ctx.verifierTokens = addTokens(ctx.verifierTokens, usage);
   passed.forEach((candidate, i) => {
     const r = results[i] ?? { verdict: "ambiguous" as const, confidence: 0 };
     const status = statusFromVerdict(r);
@@ -210,7 +227,12 @@ async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
       raw: candidate,
       status,
       rejectionReason: status === "rejected" ? "verifier_rejected" : null,
-      rejectionDetail: status === "rejected" ? `Verifier: ${r.verdict} (confidence ${r.confidence.toFixed(2)})` : null,
+      rejectionDetail:
+        status === "approved"
+          ? null
+          : out.unavailable
+            ? "Verifier unavailable: kept for review, never served"
+            : `Verifier: ${r.verdict} (confidence ${r.confidence.toFixed(2)})`,
       verifierVerdict: ctx.deps.verifier.name === "none" ? null : r.verdict,
       verifierConfidence: ctx.deps.verifier.name === "none" ? null : r.confidence,
     });
@@ -218,6 +240,10 @@ async function verifyState(ctx: Context, passed: Candidate[]): Promise<State> {
 
   const approved = approvedOf(ctx).length;
   if (approved >= MIN_BANK_FOR_QUIZ) return { name: "DONE" };
+  if (out.unavailable) {
+    // The candidates are not the problem: regenerating would only spend more tokens.
+    return { name: "FALLBACK", reason: `Verifier unavailable; ${approved} approved questions` };
+  }
   if (ctx.attempt < MAX_GENERATE_ATTEMPTS) {
     ctx.deps.log(`[pipeline] only ${approved} approved after attempt ${ctx.attempt}; retrying with feedback`);
     return { name: "GENERATE", feedback: feedbackFrom(ctx) };
@@ -259,6 +285,10 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
     evaluated: [],
     candidateCount: 0,
     trace: [],
+    generationTokens: ZERO_TOKENS,
+    verifierTokens: ZERO_TOKENS,
+    verifierLatencyMs: 0,
+    verifierModel: null,
   };
 
   let state: State = { name: "FETCH" };
@@ -281,6 +311,10 @@ export async function runPipeline(input: PipelineInput, deps: PipelineDeps): Pro
         ...counts,
         rejectedByReason: countByReason(ctx.evaluated),
         verifier: deps.verifier.name,
+        generationTokens: ctx.generationTokens,
+        verifierTokens: ctx.verifierTokens,
+        verifierLatencyMs: ctx.verifierLatencyMs,
+        verifierModel: ctx.verifierModel,
       },
       trace: ctx.trace,
     } satisfies PipelineResult;

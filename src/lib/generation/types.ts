@@ -49,3 +49,30 @@ export type EvaluatedQuestion = {
   verifierVerdict: VerifierVerdict | null;
   verifierConfidence: number | null;
 };
+
+export type TokenCounts = { input: number; output: number; reasoning: number; total: number };
+
+export const ZERO_TOKENS: TokenCounts = { input: 0, output: 0, reasoning: 0, total: 0 };
+
+/** From the AI SDK's LanguageModelUsage (fields may be undefined depending on provider). */
+export function tokensFrom(usage: {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  outputTokenDetails?: { reasoningTokens?: number };
+} | undefined): TokenCounts | undefined {
+  if (!usage) return undefined;
+  const input = usage.inputTokens ?? 0;
+  const output = usage.outputTokens ?? 0;
+  return {
+    input,
+    output,
+    reasoning: usage.outputTokenDetails?.reasoningTokens ?? 0,
+    total: usage.totalTokens ?? input + output,
+  };
+}
+
+export function addTokens(a: TokenCounts, b: TokenCounts | undefined): TokenCounts {
+  if (!b) return a;
+  return { input: a.input + b.input, output: a.output + b.output, reasoning: a.reasoning + b.reasoning, total: a.total + b.total };
+}

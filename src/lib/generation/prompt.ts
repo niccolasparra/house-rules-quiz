@@ -28,8 +28,12 @@ Rules for every question:
 - Distractors are plausible misconceptions: typical hotel defaults or values that sound right
   (a different time, price or limit), never absurd or joke answers.
 - Every number, price, time or measure in a correct option must appear in the sourceQuote.
-- multi=false: exactly 1 correct index. multi=true: 2 or 3 correct indices, and the stem must make
-  sense with "select all that apply". Make roughly a third of the questions multi=true.
+- multi=false: exactly 1 correct index. multi=true: 2 or 3 correct indices (never 1, never 4).
+  If only one option is true, the question is multi=false. At least 7 of the questions MUST be
+  multi=true: pick rules with two or more facts (a time and a fee, a limit and a condition), write
+  2 or 3 TRUE statements and 1 or 2 FALSE ones, and quote the sentence(s) stating every true fact.
+- Write the stem as a plain question ("Which statements about the garage are true?"). Do not write
+  "select all that apply" in the stem: the app adds that hint itself.
 - correctIndices are 0-based positions in "options". Vary where the correct answer sits.
 - riskScore: what breaking the rule costs the guest. 1 = minor convenience, 2 = small fee or
   inconvenience, 3 = fee or charge, 4 = serious fee or conflict with neighbours, 5 = towing,

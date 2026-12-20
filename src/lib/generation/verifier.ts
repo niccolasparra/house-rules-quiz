@@ -1,15 +1,36 @@
 import { Output, generateText, type LanguageModel } from "ai";
 import { z } from "zod";
 import { VERIFY_SYSTEM, verifyPrompt } from "./prompt";
-import type { Candidate, QuestionStatus, VerifierVerdict } from "./types";
+import {
+  ZERO_TOKENS,
+  addTokens,
+  tokensFrom,
+  type Candidate,
+  type QuestionStatus,
+  type TokenCounts,
+  type VerifierVerdict,
+} from "./types";
 
 export type VerifierResult = { verdict: VerifierVerdict; confidence: number };
 
 export interface Verifier {
   readonly name: "none" | "llm";
   /** One result per question, same order. Must not throw: failures become "ambiguous". */
-  verify(questions: readonly Candidate[], markdown: string, signal: AbortSignal): Promise<VerifierResult[]>;
+  verify(
+    questions: readonly Candidate[],
+    markdown: string,
+    signal: AbortSignal,
+  ): Promise<VerifyOutput>;
 }
+
+export type VerifyOutput = {
+  results: VerifierResult[];
+  usage?: TokenCounts;
+  /** Which model answered (llm verifier). */
+  model?: string;
+  /** True when no verifier model could answer: results are all "ambiguous" placeholders. */
+  unavailable?: boolean;
+};
 
 export const APPROVE_CONFIDENCE = 0.9;
 export const REVIEW_CONFIDENCE = 0.6;
@@ -30,7 +51,7 @@ export function statusFromVerdict({ verdict, confidence }: VerifierResult): Ques
 export const noneVerifier: Verifier = {
   name: "none",
   async verify(questions) {
-    return questions.map(() => ({ verdict: "supported", confidence: 1 }));
+    return { results: questions.map(() => ({ verdict: "supported", confidence: 1 })) };
   },
 };
 
@@ -44,12 +65,15 @@ const verifySchema = z.object({
   ),
 });
 
+export type VerifierModel = { label: string; model: LanguageModel };
+
 /**
  * Second opinion from a model: does the quote support the marked answer, and is any
- * distractor also true? One batched call for the whole bank (free tiers are rate limited).
- * If the call fails, every question becomes "ambiguous" (→ review), never approved.
+ * distractor also true? One batched call for the whole bank (free tiers are rate limited),
+ * trying each configured model in order (same chain as generation).
+ * If every model fails, all questions become "ambiguous" (→ review), never approved.
  */
-export function llmVerifier(model: LanguageModel, log: (msg: string) => void = console.warn): Verifier {
+export function llmVerifier(models: readonly VerifierModel[], log: (msg: string) => void = console.warn): Verifier {
   return {
     name: "llm",
     async verify(questions, markdown, signal) {
@@ -60,26 +84,37 @@ export function llmVerifier(model: LanguageModel, log: (msg: string) => void = c
         markedCorrect: q.correctIndices,
         sourceQuote: q.sourceQuote,
       }));
-      try {
-        const { output } = await generateText({
-          model,
-          system: VERIFY_SYSTEM,
-          prompt: verifyPrompt(markdown, JSON.stringify(payload, null, 1)),
-          output: Output.object({ schema: verifySchema }),
-          abortSignal: signal,
-          maxRetries: 0,
-          temperature: 0,
-        });
-        const byIndex = new Map(output.results.map((r) => [r.index, r]));
-        return questions.map((_, i) => {
-          const r = byIndex.get(i);
-          if (!r) return { verdict: "ambiguous", confidence: 0 };
-          return { verdict: r.verdict, confidence: Math.min(1, Math.max(0, r.confidence)) };
-        });
-      } catch (err) {
-        log(`[verifier] llm verifier failed, sending all ${questions.length} questions to review: ${String(err)}`);
-        return questions.map(() => ({ verdict: "ambiguous", confidence: 0 }));
+      let usage: TokenCounts | undefined;
+      for (const { label, model } of models) {
+        try {
+          const result = await generateText({
+            model,
+            system: VERIFY_SYSTEM,
+            prompt: verifyPrompt(markdown, JSON.stringify(payload, null, 1)),
+            output: Output.object({ schema: verifySchema }),
+            abortSignal: signal,
+            maxRetries: 0,
+            temperature: 0,
+          });
+          usage = addTokens(usage ?? ZERO_TOKENS, tokensFrom(result.usage));
+          const byIndex = new Map(result.output.results.map((r) => [r.index, r]));
+          const results = questions.map((_, i): VerifierResult => {
+            const r = byIndex.get(i);
+            if (!r) return { verdict: "ambiguous", confidence: 0 };
+            return { verdict: r.verdict, confidence: Math.min(1, Math.max(0, r.confidence)) };
+          });
+          return { results, usage, model: label };
+        } catch (err) {
+          if (signal.aborted) break;
+          log(`[verifier] ${label} failed (${err instanceof Error ? err.message.slice(0, 160) : String(err)}); trying next model`);
+        }
       }
+      log(`[verifier] no verifier model answered; sending all ${questions.length} questions to review`);
+      return {
+        results: questions.map((): VerifierResult => ({ verdict: "ambiguous", confidence: 0 })),
+        usage,
+        unavailable: true,
+      };
     },
   };
 }

@@ -1,3 +1,4 @@
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import harborFixture from "../../../fixtures/mock-generation/harbor-lofts.json";
@@ -37,7 +38,8 @@ describe("llm verifier", () => {
         }),
       ),
     });
-    const out = await llmVerifier(model, silent).verify(qs, harbor, AbortSignal.timeout(1000));
+    const { results: out, usage } = await llmVerifier([{ label: "m", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
+    expect(usage?.total).toBe(200);
     expect(out).toEqual([
       { verdict: "supported", confidence: 0.97 },
       { verdict: "not_supported", confidence: 0.8 },
@@ -47,8 +49,50 @@ describe("llm verifier", () => {
 
   it("a failing verifier sends everything to review, never to approved", async () => {
     const model = new MockLanguageModelV4({ doGenerate: textResult("garbage") });
-    const out = await llmVerifier(model, silent).verify(qs, harbor, AbortSignal.timeout(1000));
-    expect(out.every((r) => statusFromVerdict(r) === "review")).toBe(true);
+    const out = await llmVerifier([{ label: "m", model }], silent).verify(qs, harbor, AbortSignal.timeout(1000));
+    expect(out.unavailable).toBe(true);
+    expect(out.results.every((r) => statusFromVerdict(r) === "review")).toBe(true);
+  });
+
+  it("falls back to the next model when the first one is rate limited", async () => {
+    const limited = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new APICallError({ message: "429", url: "https://llm.test", requestBodyValues: {}, statusCode: 429 });
+      },
+    });
+    const ok = new MockLanguageModelV4({
+      doGenerate: textResult(JSON.stringify({ results: [0, 1, 2].map((index) => ({ index, verdict: "supported", confidence: 1 })) })),
+    });
+    const out = await llmVerifier(
+      [
+        { label: "groq/x", model: limited },
+        { label: "google/y", model: ok },
+      ],
+      silent,
+    ).verify(qs, harbor, AbortSignal.timeout(1000));
+    expect(out.model).toBe("google/y");
+    expect(out.results.every((r) => statusFromVerdict(r) === "approved")).toBe(true);
+  });
+
+  it("in the pipeline: an unavailable verifier does not trigger a second generation", async () => {
+    let generations = 0;
+    const gen = mockGenerator();
+    const counting = { ...gen, generate: (req: Parameters<typeof gen.generate>[0]) => (generations++, gen.generate(req)) };
+    const down = new MockLanguageModelV4({ doGenerate: textResult("garbage") });
+    const r = await runPipeline(
+      { rulesUrl: HARBOR_URL },
+      {
+        generators: [counting],
+        verifier: llmVerifier([{ label: "m", model: down }], silent),
+        fetchImpl: fakeFetch(),
+        log: silent,
+        findLatestBank: async () => null,
+      },
+    );
+    expect(generations).toBe(1);
+    expect(r.outcome).toBe("failed");
+    expect(r.error?.message).toMatch(/Verifier unavailable/);
+    expect(r.questions.filter((q) => q.status === "approved")).toHaveLength(0);
   });
 
   it("in the pipeline: review questions are kept out of the approved bank", async () => {
@@ -65,7 +109,7 @@ describe("llm verifier", () => {
     });
     const r = await runPipeline(
       { rulesUrl: HARBOR_URL },
-      { generators: [mockGenerator()], verifier: llmVerifier(model, silent), fetchImpl: fakeFetch(), log: silent },
+      { generators: [mockGenerator()], verifier: llmVerifier([{ label: "m", model }], silent), fetchImpl: fakeFetch(), log: silent },
     );
     expect(r.questions.filter((q) => q.status === "review")).toHaveLength(2);
     expect(r.questions.filter((q) => q.status === "approved")).toHaveLength(16);

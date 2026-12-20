@@ -89,7 +89,41 @@ verifier `none`/`llm`, tests; run against both Gists and report approved/rejecte
 | Harbor Lofts | 22 | 16 (5 multi) | unsupported_number 1, quote_not_in_document 1, banned_option 1, bank_full 3 |
 | Pine Court | 21 | 16 (5 multi) | unsupported_number 1, quote_not_in_document 1, duplicate 1, bank_full 2 |
 
-Live LLM counts: pending provider keys in `.env`.
+### Live runs against the real Gists (2026-12-20, after phase 2 review)
+
+Primary Groq `openai/gpt-oss-120b`, fallback Gemini `gemini-3.5-flash-lite`. `force=true` on every run.
+
+| Run | Building | Provider used | Latency | Gen. tokens (in/out) | Cand. | Approved (multi) | Rejected by reason |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 none | Harbor | Groq | 4.6 s | 1471/3042 | 22 | 16 (2) | quote_not_in_document 1, bank_full 5 |
+| 1 none | Pine | Groq | 4.6 s | 1509/2944 | 21 | 16 (2) | correct_count 1, quote_not_in_document 1, bank_full 3 |
+| 2 llm | Harbor | Groq 429 → Gemini | 20.5 s | 2574/6969 (2 attempts) | 40 | 16 (2) | duplicate 3, unsupported_number 1; 20 review |
+| 2 llm | Pine | Groq 429 → Gemini | 17.2 s | 2655/6946 (2 attempts) | 40 | 0 → FAILED NO_BANK | verifier 429, everything to review |
+| 3 none* | Harbor | Groq | 4.2 s | 1509/3072 | 22 | 15 (2) | correct_count 7 |
+| 3 none* | Pine | Groq | 4.5 s | 1547/3072 | 20 | 16 (3) | quote_not_in_document 1, bank_full 3 |
+| 4 llm* | Harbor | Groq 429 → Gemini | 13.9 s | 1391/3250 + verifier 4723 | 20 | 16 (9) | bank_full 4 |
+| 4 llm* | Pine | Groq 429 → Gemini | 14.7 s | 1406/4274 + verifier 4959 | 20 | 16 (11) | bank_full 4 |
+| 5 none* (fresh Groq window) | Harbor | Groq | 4.5 s | 1572/3072 | 18 | 16 (2) | quote_not_in_document 1, banned_option 1 |
+| 5 none* (fresh Groq window) | Pine | Groq 429 → Gemini | 12.3 s | 1406/4188 | 20 | 16 (11) | bank_full 4 |
+
+\* after the fixes below. Run 4/5 also use the tightened multi-answer prompt.
+
+**Bugs found by the live runs (fixed, with tests):**
+- The `llm` verifier only used the primary model, so a Groq 429 sent every question to review.
+  It now tries the same provider chain as generation (Groq → Gemini).
+- A verifier outage triggered a second generation (wasted tokens, more duplicates). Now an
+  unavailable verifier goes straight to FALLBACK: the candidates are not the problem.
+- Token usage (input/output/reasoning) is now recorded per provider call and for the verifier.
+
+**Prompt change:** gpt-oss marked questions `multi=true` with a single correct option and wrote
+"Select all that apply" in the stem (7 rejections in run 3). The prompt now says one true option
+means `multi=false`, asks for at least 7 multi-answer questions, and forbids the hint in the stem.
+Gemini follows it (9–11 multi approved); gpt-oss still produces 2–3.
+
+**Observed limits:**
+- Groq free tier (8K TPM) fits one generation (~4.6K tokens) per minute. The second building or the
+  verifier in the same minute gets 429 every time; fallback to Gemini handled all of them.
+- gpt-oss reported exactly 3072 output tokens in three runs; possibly an output cap. Not verified.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
