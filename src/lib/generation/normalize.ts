@@ -9,7 +9,7 @@
  * HTML comments are dropped first: a guest never sees them, so they can never ground a rule.
  */
 export function normalizeForMatch(text: string): string {
-  return text
+  return stripFrontMatter(text.normalize("NFC")) // NFC: "é" typed or decomposed is the same letter
     .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
     .replace(/\r\n?/g, "\n")
     .split("\n")
@@ -21,6 +21,7 @@ export function normalizeForMatch(text: string): string {
     )
     .join(" ")
     .replace(/\*\*|__|\*|`/g, "") // emphasis and code marks
+    .replace(/(^|[^\p{L}\p{N}])_([^_\n]+?)_(?=[^\p{L}\p{N}]|$)/gu, "$1$2") // _italic_, not snake_case
     .replace(/#/g, "")
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
@@ -29,6 +30,11 @@ export function normalizeForMatch(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** YAML front matter (`---` … `---` at the very top) is metadata, not a rule a guest reads. */
+export function stripFrontMatter(text: string): string {
+  return text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/, "");
 }
 
 /** Quotes are compared without leading/trailing punctuation and ellipses. */

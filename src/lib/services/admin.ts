@@ -47,6 +47,7 @@ export async function latestAttemptsPerGuest(db: Db, slug: string) {
               .sort((x, y) => y.riskScore - x.riskScore)
           : [];
       return {
+        id: a.id,
         token: a.token,
         guestName: a.guestName,
         reservationRef: a.reservationRef,

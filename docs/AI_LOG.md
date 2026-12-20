@@ -458,3 +458,29 @@ anywhere. Only the rules and generated questions are traced; no guest data reach
 I asked for the secret scan to cover the whole git history, not just the working tree, since a key
 removed in a later commit is still public. I also asked for a clean install from a fresh clone, following
 the README word for word, because that is exactly what a reviewer will do.
+
+## Final pass — branch `final-pass`
+
+**Asked:** after tagging `submission-ready`, on a branch, with a 16:15 hard stop: confirm the distractor
+prompt and the review queue; input-format robustness (deterministic variants + 3 live runs); data-flow evidence
+(guest trace + Mermaid diagram); desk attempt detail, guest history, rules and bank history; correction
+suggestions (check-in briefing from stored text only, rules-ambiguity lint with quote validation).
+
+**Produced:**
+- Review queue: the tab existed; renamed "review queue", the verifier's reason is now shown for review rows
+  (it was only shown for rejected ones), and a count line on the bank page. Roadmap: diff-aware regeneration,
+  guest language, adaptive retakes, multi-run benchmark.
+- `formats.test.ts`: 10 Markdown shapes + accents, size limit, empty/HTML/oversized bodies. Three real bugs
+  found and fixed in `normalizeForMatch`: `_italic_` not stripped, YAML front matter could ground a quote,
+  decomposed accents did not match composed ones. `scripts/formats.live.ts`: 3 Gemini generation runs
+  (no headings 16/20, table 16/20, prose 10/20 with a Gemini-to-Gemini verifier fallback).
+- `scripts/trace-guest.sh` and the Mermaid data flow in `docs/data-model.md`.
+- `services/history.ts`, `/desk/attempts/[id]`, `/desk/history/[slug]`, links from the desk list and bank.
+- `quiz/briefing.ts`, `services/lint.ts`, `rule_lints` table (migration 0004), lint button, `npm run lint:rules`.
+
+**Requests:** Gemini 3 generation + 1 verifier fallback + 2 lint calls; Groq 2 verifier calls.
+
+**My notes:**
+The ambiguity lint found, unprompted, the exact phrase I had in mind ("Between quiet hours"), and its quote
+check means a host never sees a finding about text that is not in their rules. The check-in briefing is
+deliberately not AI-written: the desk repeats the rules' own words and the reviewed explanation, nothing new.

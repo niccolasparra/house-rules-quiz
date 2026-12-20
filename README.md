@@ -27,6 +27,10 @@ npm run dev             # http://localhost:3000
 
 - Guest: open `/`, pick a building, enter any name and reservation reference.
 - Front desk: open `/desk`; the browser asks for a login: any username, password = `ADMIN_TOKEN`.
+  From the guest list, a guest's name opens every question they saw, their answers, the key, the score per
+  question and the rules version and bank they were graded against, with their first attempt and retakes. The
+  bank view (`/desk/bank/<slug>`) has the review queue, the rules-ambiguity lint and a link to the rules and
+  bank history.
 - Admin API: `Authorization: Bearer <ADMIN_TOKEN>`; every call in order in `docs/api.http` (VS Code REST Client).
 
 **Real providers.** Set in `.env`:
@@ -53,6 +57,8 @@ LANGFUSE_SECRET_KEY=...
 | `npm run db:migrate` / `npm run db:seed` | Migrations (drizzle-kit) / seed both buildings (tsx). |
 | `npm run pipeline:live` | Live smoke test of the generation pipeline against the real providers (spends requests). |
 | `npm run eval:verifier` | Corrupted-question eval: what each verification layer catches (see ASSUMPTIONS). 2 live requests; `EVAL_LLM=0` for validation only. |
+| `npm run lint:rules -- <slug>` | Rules-ambiguity lint (1 live request), stored on the served rules version. Same as the button in the bank view. |
+| `scripts/trace-guest.sh` | Against a running server: one guest created, answered, reloaded, submitted and retaken, then the rows in each table. |
 | `npm run build` / `npm start` | Production build / server. |
 
 ## ASSUMPTIONS
@@ -93,6 +99,52 @@ LANGFUSE_SECRET_KEY=...
   model). Without the keys nothing is registered and nothing is sent.
 - Each generation call has an explicit output budget of 6,000 tokens (largest real output ~4.3K). It stays
   below Groq's per-minute limit, which counts input + maximum output.
+
+### Front-desk history and correction suggestions
+
+- **Attempt detail** (`/desk/attempts/<id>`): the attempt stores its question ids, weights and rules version,
+  so the detail shows exactly what the guest saw and how it was graded, even after the bank is regenerated.
+- **Check-in briefing:** built only from stored text, the rule's own words (the question's source quote) and
+  the reviewed explanation, for every rule the guest missed, costliest first. No model writes it, so it cannot
+  say anything the rules do not.
+- **Rules-ambiguity lint:** one LLM call over the served rules document lists phrases a guest could misread,
+  each with the exact quote, the likely misreading and a suggested rewrite. Every quote is checked against the
+  document with the grounding normalizer and dropped if it is not there; the result is stored per rules
+  version (`rule_lints`, migration 0004). Live: Harbor Lofts returned 1 finding, exactly "Between quiet hours,
+  music and TV must not be heard from the hallway" (rewrite: "During quiet hours…"); Pine Court returned 4,
+  all about fees with no unit (per key, per dog, per occurrence, per incident); 0 dropped in either. Caveat:
+  a rewrite has to pick one reading ("$60 per key"), so it is a question for the host to answer, not a
+  correction to apply blindly.
+- **Review queue:** questions with verdict `ambiguous`, an option the LLM verifier judged `unclear`, a Jev
+  probability between 0.3 and 0.7, or a confidence under the approval bar are stored as `review`, never served,
+  and listed with the reason in the bank view's "review queue" tab.
+
+### Input formats tested
+
+The two Gists are well-formed Markdown with `##` sections and bullets. A host's document will not always be.
+`src/lib/generation/formats.test.ts` writes the same rules in 10 shapes and checks that every quote grounds,
+both in validation and in the bank view's highlighting: no headings; only an H1; numbered and nested lists; a
+Markdown table; `__bold__` / `_italic_`; CRLF line endings; YAML front matter; a fenced code block; curly
+quotes and long dashes; line-wrapped prose. Also: accented text in composed or decomposed Unicode, a document
+just under the 200 KB limit, and empty, HTML (by content or by content-type) and oversized bodies, which are
+rejected with a clear error code. Three of these failed at first and were fixed in the normalizer: `_italic_`
+was not stripped, YAML front matter could ground a quote, and decomposed accents did not match composed ones.
+
+Live, one run per shape with the real providers (`scripts/formats.live.ts`, Harbor Lofts rules rewritten):
+
+| Shape | Approved | Rejected by reason | Multi-answer approved | Notes |
+| --- | --- | --- | --- | --- |
+| No headings (bullets only) | 16 / 20 | 1 quote not in document, 3 bank full | 11 | |
+| Markdown table | 16 / 20 | 2 quote not in document, 2 bank full | 7 | |
+| Prose paragraphs | 10 / 20 | 7 wrong number of correct options, 3 verifier rejected | 1 | Groq was rate-limited, so the verifier fell back to Gemini (not independent); one quote spans a whole paragraph |
+
+Three approved questions per shape were checked by hand against the source: every answer key matches the
+rules and every quote is in the document. Reading: structure barely matters while rules are separate bullets
+or rows. Prose is where quality drops: the model writes fewer valid multi-answer questions and quotes longer
+spans. A single run per shape is a smoke test, not a measurement.
+
+Not covered: rules in other languages, PDF, HTML pages (rejected; the host must give the raw Markdown URL),
+images or scanned documents, and Word or Google Docs links.
 
 ### Verifier eval
 
@@ -143,6 +195,12 @@ report.
 
 ## NOT BUILT
 
+- **Proper 404 status on desk detail pages.** An unknown attempt id or building on `/desk/attempts/<id>` or
+  `/desk/history/<slug>` renders the not-found page, but with HTTP 200: the page streams inside a Suspense
+  boundary, so the status is sent before the lookup fails. The guest quiz page has the same behaviour.
+- **Lint and history over the REST API.** The rules lint runs from the bank view or `npm run lint:rules`, and
+  the history pages read the database directly; neither has an endpoint in `docs/api.http`.
+
 - **Real authentication.** `/desk` is behind HTTP Basic Auth (any username, password = `ADMIN_TOKEN`, constant-time
   compare, 503 when unset) and the admin API behind `Bearer ADMIN_TOKEN`. One shared secret, no users, roles,
   sessions, rotation or audit trail: not real auth. Production needs SSO in front of the desk.
@@ -178,6 +236,13 @@ report.
 - **A fair verifier benchmark:** corrupted questions written blind by other people, and more clean controls.
 - **Review queue in the desk:** approve or reject `review` questions instead of regenerating.
 - **Real authentication** for the desk (SSO) and rate limiting on the public endpoints.
+- **Diff-aware regeneration by section:** when the rules change, regenerate only the questions whose quoted
+  section changed, and keep the rest of the bank (and its stats) as is.
+- **Quiz in the guest's language:** generate from the English rules, translate stem and options, keep the
+  source quote in the original so grounding is still checked against the real document.
+- **Adaptive retakes:** a retake leans on the sections the guest missed instead of a fresh random draw.
+- **Multi-run generation benchmark per provider:** N runs per provider and building, reporting approval rate,
+  rejection reasons, multi-answer count, latency and cost, instead of the single live runs measured so far.
 
 ## AI LOG
 
@@ -187,5 +252,5 @@ produced, what I changed or rejected, and why: [`docs/AI_LOG.md`](docs/AI_LOG.md
 
 ## TIME SPENT
 
-About 2 h 40 min, measured from the first commit (11:12 Bogotá time, Dec 20 2026) to the last code commit
-(13:50, Phase 6D). The phase commits on `main` carry their timestamps.
+About 4 h 15 min, measured from the first commit (11:12 Bogotá time, Dec 20 2026) to the last commit of the
+final pass (15:27). The phase commits on `main` carry their timestamps.

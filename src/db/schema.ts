@@ -149,9 +149,33 @@ export const answers = sqliteTable(
   (t) => [primaryKey({ columns: [t.attemptId, t.questionId] }), index("answers_question").on(t.questionId)],
 );
 
+/** A finding from the rules-ambiguity lint: an exact phrase from the rules a guest could misread. */
+export type RuleLintItem = { quote: string; issue: string; suggestion: string };
+
+/**
+ * Rules-ambiguity lint, one row per run, per rules version. Only findings whose quote exists in the
+ * document are stored in `items`; the rest are counted in `dropped`.
+ */
+export const ruleLints = sqliteTable(
+  "rule_lints",
+  {
+    id: text("id").primaryKey(),
+    ruleVersionId: text("rule_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    items: text("items", { mode: "json" }).$type<RuleLintItem[]>().notNull(),
+    dropped: integer("dropped").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rule_lints_rule_version").on(t.ruleVersionId, t.createdAt)],
+);
+
 export type Building = typeof buildings.$inferSelect;
 export type RuleVersion = typeof ruleVersions.$inferSelect;
 export type Question = typeof questions.$inferSelect;
 export type GenerationRun = typeof generationRuns.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;
 export type Answer = typeof answers.$inferSelect;
+export type RuleLint = typeof ruleLints.$inferSelect;

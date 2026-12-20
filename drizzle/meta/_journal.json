@@ -29,6 +29,13 @@
       "when": 1797790935791,
       "tag": "0003_verifier_fallback_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797798307084,
+      "tag": "0004_rule_lints",
+      "breakpoints": true
     }
   ]
 }
