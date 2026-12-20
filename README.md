@@ -25,6 +25,9 @@ _Phase 5._ For now: `npm install`, `npm test`.
   and retakes happen after seeing the explanations. Retakes are reported separately (count, pass rate).
   Missed = score below 4.
 - Admin endpoints are disabled (503) when `ADMIN_TOKEN` is not set, rather than open.
+- Guests start from `/` (building, name, reservation ref) and get a private `/q/<token>` link; in production the
+  link would arrive in the pre-arrival email. Reloading the link resumes at the first unanswered question.
+- The first-visit walkthrough (3 steps) is shown once per browser, only before the first answer.
 - Immutability is enforced in the database with triggers (questions, attempt snapshots, submitted attempts),
   not only in application code.
 - Recommended providers: Gemini `gemini-3.5-flash-lite` primary, Groq `openai/gpt-oss-120b` fallback. Groq's free
@@ -42,7 +45,12 @@ _Phase 5._ For now: `npm install`, `npm test`.
 
 ## NOT BUILT
 
-_Phase 5._
+_Completed in phase 5. Collected so far:_
+
+- **Real authentication.** `/desk` is behind HTTP Basic Auth (any username, password = `ADMIN_TOKEN`, constant-time
+  compare, 503 when unset) and the admin API behind `Bearer ADMIN_TOKEN`. One shared secret, no users, roles,
+  sessions, rotation or audit trail: not real auth. Production needs SSO in front of the desk.
+- **"Test connection" on the status panel** (cut first, as agreed).
 
 ## AI LOG
 

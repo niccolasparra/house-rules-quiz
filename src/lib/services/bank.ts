@@ -233,9 +233,16 @@ export async function getBankView(db: Db, slug: string) {
   };
 }
 
-export function latestRun(db: Db, buildingId?: string) {
-  const query = db.select().from(generationRuns);
-  return (buildingId ? query.where(eq(generationRuns.buildingId, buildingId)) : query)
+/** Newest run; with `excludeReused`, the newest run that actually called a provider. */
+export function latestRun(db: Db, buildingId?: string, opts: { excludeReused?: boolean } = {}) {
+  const conditions = [
+    buildingId ? eq(generationRuns.buildingId, buildingId) : undefined,
+    opts.excludeReused ? ne(generationRuns.outcome, "reused") : undefined,
+  ].filter((c) => c !== undefined);
+  return db
+    .select()
+    .from(generationRuns)
+    .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(generationRuns.createdAt), desc(sql`${generationRuns}.rowid`))
     .limit(1)
     .get();

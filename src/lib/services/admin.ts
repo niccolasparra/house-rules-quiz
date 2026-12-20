@@ -208,7 +208,8 @@ export function status(db: Db, env: Env) {
     },
     langfuse: Boolean(env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY),
     buildings: all.map((b) => {
-      const run = latestRun(db, b.id);
+      const last = latestRun(db, b.id);
+      const run = latestRun(db, b.id, { excludeReused: true });
       const bank = servingBank(db, b.id);
       return {
         slug: b.slug,
@@ -216,6 +217,8 @@ export function status(db: Db, env: Env) {
         bank: bank
           ? { approved: bank.questions.length, contentHash: bank.contentHash, servedFromFallback: bank.servedFromFallback }
           : null,
+        lastCheck: last ? { createdAt: last.createdAt, outcome: last.outcome } : null,
+        /** The newest run that called a provider (a "reused" run has nothing to show). */
         lastRun: run
           ? {
               id: run.id,
@@ -232,6 +235,7 @@ export function status(db: Db, env: Env) {
               rejectedByReason: run.rejectedByReason,
               providerCalls: run.providerCalls,
               generationTokens: run.generationTokens,
+              verifierTokens: run.verifierTokens,
               verifier: run.verifier,
               verifierModel: run.verifierModel,
               verifierIndependent: run.verifierIndependent,

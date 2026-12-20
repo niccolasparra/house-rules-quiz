@@ -207,3 +207,59 @@ Live requests this round: Gemini 3 (one returned 503), Groq 2.
 
 **My notes:**
 <!-- Niccolás: add your review notes here -->
+
+## Phase 4 — UI
+
+**Asked:** guest view `/q/[token]` (mobile-first, one question per screen), front desk `/desk`, bank view
+`/desk/bank/[slug]` with highlighted quotes, `/desk/status`, ≤3-step walkthrough, the specified palette and
+type. Cut order: "Test connection" first, then the walkthrough; the bank view is not cuttable.
+
+**Produced:**
+- shadcn/ui initialised (Radix base; it brings `radix-ui`, `class-variance-authority`, `lucide-react`,
+  `tw-animate-css` and shadcn's own `cn` and `shadcn` packages). Only `Button` is used, restyled as a pill.
+- Palette as CSS variables in `globals.css`; Jost 300 / Hanken Grotesk / Space Mono via `next/font`.
+- `/` start form → `POST /api/attempts` → `/q/<token>`.
+- `/q/[token]`: walkthrough (once per browser), one question per screen with radio/checkbox semantics,
+  autosave per click with a saved/not-saved indicator, review screen listing unanswered questions (score 0),
+  result with percent (same rounding as the pass rule), weighted score, and for each missed question the
+  right answer, the explanation and the source quote; retake.
+- `/desk`: latest attempt per guest with "brief at check-in" rules (costliest first), first-attempt and retake
+  pass rates, most-missed questions with the most-chosen wrong option, miss rate by section.
+- `/desk/bank/[slug]`: approved / review / rejected tabs; the rules document beside them with every block an
+  approved question quotes tinted, and the selected question's block outlined. Uses
+  `src/lib/quiz/rules-document.ts` (pure, 6 tests), which maps quotes with the same normalizer as validation,
+  so what is highlighted is exactly what passed. HTML comments are not displayed.
+- `/desk/status`: provider, fallback, verifier, masked keys, Langfuse flag; per building the serving bank,
+  the last real generation (provider, latency, attempts, candidates, rejections by reason, verifier and its
+  independence, tokens, provider errors) and Generate / Force regenerate (server action).
+- Not built: "Test connection" (first cut).
+
+**Decisions taken by the assistant (for review):**
+- Desk pages read the services directly in server components, so no token is typed in the browser; the
+  consequence is that `/desk` is open (recorded in NOT BUILT).
+- The walkthrough is for guests (it explains multi-answer scoring and resuming), not for the desk.
+- Status shows the newest run that called a provider; a later "reused" check is shown as a separate line.
+- `npm run typecheck` now runs `next typegen` first (route types for `PageProps`).
+
+**Bugs found in the browser check (fixed):** source quotes showed raw `**`; the result marks (✓ → ✕)
+needed a legend; status hid the generation details after a "reused" check.
+
+**Verified:** 129 tests, typecheck, lint, `next build` (pages are partial prerender with streamed data, API
+routes dynamic); full guest flow in Chrome (walkthrough, answer, reload resumes at the first unanswered
+question, review, submit, result) plus desk, bank view and a force regenerate, mock provider only.
+No live LLM requests this phase.
+
+### Phase 4 review round (decisions by me)
+
+- **Desk login:** `/desk` and `/desk/*` behind HTTP Basic Auth in `src/proxy.ts` (Next 16's name for
+  middleware). Any username, password = `ADMIN_TOKEN`, constant-time compare, 503 when unset (same as the
+  API). The "no secrets in the UI" rule was about provider keys; an admin login is fine. The Bearer and Basic
+  checks share `src/lib/admin-auth.ts` (4 tests). The Generate server action re-checks the header itself, as
+  the Next docs advise for Server Functions. Verified with curl: 401 + `WWW-Authenticate`, wrong 401, right 200,
+  unset 503, guest pages open.
+- **Dependencies:** removed `lucide-react` (unused), `tw-animate-css` and `shadcn` (the CLI, imported only for
+  CSS utilities nothing uses). Kept `class-variance-authority`, `cn`, `radix-ui` (used by `Button`).
+- Deleted `scripts/seed.script.ts` (replaced by `scripts/seed.ts` on tsx).
+
+**My notes:**
+<!-- Niccolás: add your review notes here -->

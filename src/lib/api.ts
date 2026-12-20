@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import { z, ZodError } from "zod";
+import { checkBearer } from "@/lib/admin-auth";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 
@@ -10,22 +10,14 @@ export function errorResponse(status: number, code: string, message: string): Re
   return Response.json({ error: { code, message } } satisfies ErrorBody, { status });
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
 /**
- * Front desk / admin access: a single ADMIN_TOKEN as a Bearer header. Not real auth (see README).
+ * Admin access: ADMIN_TOKEN as a Bearer header. Not real auth (see README).
  * With no ADMIN_TOKEN configured, admin endpoints are disabled rather than open.
  */
 function requireAdmin(req: Request): void {
-  const expected = env().ADMIN_TOKEN;
-  if (!expected) throw new AppError(503, "ADMIN_DISABLED", "ADMIN_TOKEN is not configured on the server");
-  const header = req.headers.get("authorization") ?? "";
-  const token = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
-  if (!token || !safeEqual(token, expected)) throw new AppError(401, "UNAUTHORIZED", "Missing or invalid admin token");
+  const result = checkBearer(req.headers.get("authorization"), env().ADMIN_TOKEN);
+  if (result === "disabled") throw new AppError(503, "ADMIN_DISABLED", "ADMIN_TOKEN is not configured on the server");
+  if (result === "unauthorized") throw new AppError(401, "UNAUTHORIZED", "Missing or invalid admin token");
 }
 
 /**
