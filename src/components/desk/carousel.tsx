@@ -4,7 +4,7 @@ import { Children, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** Horizontal scroll-snap carousel: swipe on touch, arrows and dots on desktop, no dependency. */
-export function Carousel({ children, label, className }: { children: React.ReactNode; label: string; className?: string }) {
+export function Carousel({ children, label, className, align = "stretch" }: { children: React.ReactNode; label: string; className?: string; align?: "stretch" | "start" }) {
   const items = Children.toArray(children);
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -40,7 +40,7 @@ export function Carousel({ children, label, className }: { children: React.React
 
   return (
     <section aria-roledescription="carousel" aria-label={label} className={cn("space-y-3", className)}>
-      <div ref={track} className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1">
+      <div ref={track} className={cn("no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1", align === "start" && "items-start")}>
         {items.map((item, i) => (
           <div key={i} role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${items.length}`} className="w-[85%] shrink-0 snap-start sm:w-[calc(50%-6px)]">
             {item}

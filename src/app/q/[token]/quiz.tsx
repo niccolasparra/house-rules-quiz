@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DisplayTitle, MonoLabel } from "@/components/display-title";
 import { RuleQuote } from "@/components/rule-quote";
+import { Carousel } from "@/components/desk/carousel";
+import { Disclosure, Pill } from "@/components/desk/ui";
 import { Button } from "@/components/ui/button";
 import { apiCall } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
@@ -240,67 +242,117 @@ function Result({
 }) {
   const result = view.result!;
   const missed = result.perQuestion.filter((r) => r.missed);
+  const fullyRight = result.perQuestion.length - missed.length;
   const byId = new Map(view.questions.map((q) => [q.id, q]));
   return (
     <div className="flex flex-col gap-8 pt-6">
       <Header buildingName={buildingName} progress="submitted" />
-      <div className="space-y-3">
-        <p className="font-display text-7xl font-light tracking-tight text-ink">
+
+      <section className="rise surface space-y-5 p-6">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-2xl font-semibold tracking-tight text-balance">
+            {result.passed ? (
+              <>
+                You&apos;re <span className="text-gold">briefed</span>
+              </>
+            ) : (
+              "Not passed yet"
+            )}
+          </h2>
+          <Pill tone={result.passed ? "ok" : "error"}>{result.passed ? "Passed" : "Below 75%"}</Pill>
+        </div>
+        <p className="text-6xl font-semibold tracking-tight text-ink tabular-nums">
           {result.percentDisplay.toFixed(1)}
-          <span className="text-4xl text-ink-2">%</span>
+          <span className="text-3xl text-ink-2">%</span>
         </p>
-        {result.passed ? (
-          <DisplayTitle as="h2" accent="briefed" className="text-3xl sm:text-4xl">
-            You&apos;re{" "}
-          </DisplayTitle>
-        ) : (
-          <DisplayTitle as="h2" accent="yet" className="text-3xl sm:text-4xl">
-            Not passed{" "}
-          </DisplayTitle>
-        )}
-        <p className="text-ink-2">
+        <div className="space-y-1.5">
+          <div className="relative h-2 overflow-hidden rounded-full bg-secondary" aria-hidden>
+            <div
+              className={cn("h-full rounded-full transition-[width] duration-700", result.passed ? "bg-ok" : "bg-error")}
+              style={{ width: `${Math.min(100, result.percentDisplay)}%` }}
+            />
+            <div className="absolute inset-y-0 left-[75%] w-0.5 bg-ink/40" />
+          </div>
+          <div className="flex justify-between text-xs text-ink-2">
+            <span>
+              {fullyRight} of {result.perQuestion.length} fully right
+            </span>
+            <span>75% to pass</span>
+          </div>
+        </div>
+        <p className="text-sm text-ink-2">
           {result.passed
             ? missed.length
-              ? "You passed. The front desk will go over the points below with you at check-in."
+              ? "The front desk will go over the points below with you at check-in."
               : "Every answer was right. See you at check-in."
-            : "You need 75.0% to pass. Read the points below, then try a new set of questions."}
+            : "Read the points below, then try a new set of questions."}
         </p>
-        <MonoLabel>
-          weighted score {result.finalScore.toFixed(2)} / 4 · later questions cover costlier rules and weigh more
-        </MonoLabel>
-      </div>
+        <Disclosure summary={<span className="text-sm text-ink-2">How the score works</span>}>
+          <p className="pb-1 text-sm text-ink-2">
+            Weighted score {result.finalScore.toFixed(2)} of 4. Later questions cover costlier rules and weigh more; a
+            multi-answer question gives partial credit.
+          </p>
+        </Disclosure>
+      </section>
 
       {missed.length > 0 && (
-        <section className="space-y-4">
-          <h3 className="font-display text-2xl font-light">What to remember</h3>
-          <MonoLabel>✓ right pick · → right answer you missed · ✕ wrong pick</MonoLabel>
-          {missed.map((r) => {
-            const q = byId.get(r.questionId)!;
-            return (
-              <article key={r.questionId} className="space-y-3 rounded-2xl bg-card p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <MonoLabel className="uppercase">{q.section}</MonoLabel>
-                  <MonoLabel>{r.score.toFixed(1)} / 4</MonoLabel>
-                </div>
-                <p className="font-medium leading-snug">{q.stem}</p>
-                <ul className="space-y-1.5 text-sm">
-                  {q.options.map((o, i) => {
-                    const correct = r.correctIndices.includes(i);
-                    const chosen = r.selectedIndices.includes(i);
-                    if (!correct && !chosen) return null;
-                    return (
-                      <li key={i} className={cn("flex gap-2", correct ? "text-ok" : "text-error line-through decoration-1")}>
-                        <span className="font-mono text-xs leading-5">{correct ? (chosen ? "✓" : "→") : "✕"}</span>
-                        <span>{o}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="text-sm text-ink-2">{r.explanation}</p>
-                <RuleQuote quote={r.sourceQuote} />
-              </article>
-            );
-          })}
+        <section className="rise space-y-4" style={{ animationDelay: "80ms" }}>
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-lg font-semibold tracking-tight">What to remember</h3>
+            <span className="text-xs text-ink-2 tabular-nums">{missed.length} to review</span>
+          </div>
+          <Carousel label="Rules to remember">
+            {missed.map((r) => {
+              const q = byId.get(r.questionId)!;
+              return (
+                <article key={r.questionId} className="surface flex h-full flex-col gap-3 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Pill>{q.section}</Pill>
+                    <Pill tone={r.score > 0 ? "gold" : "error"}>{r.score.toFixed(1)} / 4</Pill>
+                  </div>
+                  <p className="font-medium leading-snug">{q.stem}</p>
+                  <ul className="space-y-1.5 text-sm">
+                    {q.options.map((o, i) => {
+                      const correct = r.correctIndices.includes(i);
+                      const chosen = r.selectedIndices.includes(i);
+                      if (!correct && !chosen) return null;
+                      return (
+                        <li key={i} className={cn("flex items-start gap-2", correct ? "text-ok" : "text-error")}>
+                          <span
+                            className={cn(
+                              "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[10px]",
+                              correct ? (chosen ? "bg-ok text-primary-foreground" : "ring-1 ring-ok") : "bg-error text-primary-foreground",
+                            )}
+                            aria-label={correct ? (chosen ? "your right pick" : "right answer you missed") : "your wrong pick"}
+                          >
+                            {correct ? (chosen ? "✓" : "") : "✕"}
+                          </span>
+                          <span className={cn(!correct && "line-through decoration-1")}>{o}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="text-sm text-ink-2">{r.explanation}</p>
+                  <div className="mt-auto border-t border-border/60 pt-3">
+                    <Disclosure summary={<span className="text-sm font-medium text-gold">See the rule</span>}>
+                      <RuleQuote quote={r.sourceQuote} />
+                    </Disclosure>
+                  </div>
+                </article>
+              );
+            })}
+          </Carousel>
+          <div className="flex flex-wrap gap-2 text-xs text-ink-2">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="grid size-4 place-items-center rounded-full bg-ok text-[10px] text-primary-foreground">✓</span> your right pick
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-4 rounded-full ring-1 ring-ok" /> right answer you missed
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="grid size-4 place-items-center rounded-full bg-error text-[10px] text-primary-foreground">✕</span> your wrong pick
+            </span>
+          </div>
         </section>
       )}
 
