@@ -178,6 +178,13 @@ report.
 - **A fair verifier benchmark:** corrupted questions written blind by other people, and more clean controls.
 - **Review queue in the desk:** approve or reject `review` questions instead of regenerating.
 - **Real authentication** for the desk (SSO) and rate limiting on the public endpoints.
+- **Diff-aware regeneration by section:** when the rules change, regenerate only the questions whose quoted
+  section changed, and keep the rest of the bank (and its stats) as is.
+- **Quiz in the guest's language:** generate from the English rules, translate stem and options, keep the
+  source quote in the original so grounding is still checked against the real document.
+- **Adaptive retakes:** a retake leans on the sections the guest missed instead of a fresh random draw.
+- **Multi-run generation benchmark per provider:** N runs per provider and building, reporting approval rate,
+  rejection reasons, multi-answer count, latency and cost, instead of the single live runs measured so far.
 
 ## AI LOG
 

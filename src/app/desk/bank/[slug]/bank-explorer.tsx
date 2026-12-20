@@ -39,6 +39,8 @@ export function BankExplorer({
   rejected: BankQuestion[];
 }) {
   const [tab, setTab] = useState<Tab>("approved");
+  // review = verifier "ambiguous", an option judged "unclear" (LLM) or in Jev's 0.3–0.7 band, or confidence
+  // under the approval bar. Never served to guests; listed here so the desk can see what needs a human.
   const lists = { approved, review, rejected };
   const list = lists[tab];
   const [selectedId, setSelectedId] = useState<string | null>(approved[0]?.id ?? null);
@@ -69,7 +71,7 @@ export function BankExplorer({
                 tab === t ? "border-ink bg-ink text-primary-foreground" : "border-input text-ink-2 hover:text-ink",
               )}
             >
-              {t} <span className="font-mono text-xs opacity-70">{lists[t].length}</span>
+              {t === "review" ? "review queue" : t} <span className="font-mono text-xs opacity-70">{lists[t].length}</span>
             </button>
           ))}
         </div>
@@ -107,10 +109,11 @@ export function BankExplorer({
                   </>
                 )}
                 <RuleQuote quote={q.sourceQuote} />
-                {q.rejectionReason && (
-                  <p className="font-mono text-xs text-error">
+                {(q.rejectionReason || q.rejectionDetail) && (
+                  <p className={cn("font-mono text-xs", q.status === "review" ? "text-gold" : "text-error")}>
                     {q.rejectionReason}
-                    {q.rejectionDetail && `: ${q.rejectionDetail}`}
+                    {q.rejectionReason && q.rejectionDetail && ": "}
+                    {q.rejectionDetail}
                   </p>
                 )}
                 {q.blockIds.length === 0 && <p className="font-mono text-xs text-error">quote not found in the rules</p>}

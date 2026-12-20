@@ -59,6 +59,12 @@ async function Bank({ params }: { params: Promise<{ slug: string }> }) {
             rules {bank.ruleVersion.contentHash.slice(0, 12)} · fetched {bank.ruleVersion.fetchedAt.slice(0, 16).replace("T", " ")} ·{" "}
             {grounded}/{approved.length} approved quotes located in the text
           </MonoLabel>
+          {bank.review.length > 0 && (
+            <p className="text-sm text-gold">
+              {bank.review.length} question{bank.review.length === 1 ? "" : "s"} in the review queue: the verifier was unsure
+              (ambiguous, or an option in the review band). They are never shown to guests.
+            </p>
+          )}
           {bank.servedFromFallback && (
             <p className="text-sm text-error">Guests are being served an older bank: the newest rules failed to generate.</p>
           )}
