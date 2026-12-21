@@ -12,7 +12,14 @@ import { createBuilding, generateBank, getBankView } from "./bank";
 import { createAttempt, getAttemptView, retakeAttempt, saveAnswer, submitAttempt } from "./attempts";
 
 const deps = { generators: [mockGenerator()], verifier: noneVerifier, fetchImpl: fakeFetch(), log: silent };
-const guest = { buildingSlug: "harbor-lofts", guestName: "Ana Ruiz", reservationRef: "HL-1001" };
+const guest = {
+  buildingSlug: "harbor-lofts",
+  guestName: "Ana Ruiz",
+  reservationRef: "HL-1001",
+  checkIn: "2026-12-22",
+  checkOut: "2026-12-26",
+  guestsCount: 2,
+};
 
 let db: Db;
 

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const items = [
   { href: "/desk", label: "Guests", match: (p: string) => p === "/desk" || p.startsWith("/desk/attempts") },
   { href: "/desk/bank", label: "Question bank", match: (p: string) => p.startsWith("/desk/bank") || p.startsWith("/desk/history") },
+  { href: "/desk/updates", label: "Rule updates", match: (p: string) => p.startsWith("/desk/updates") },
   { href: "/desk/status", label: "Status", match: (p: string) => p.startsWith("/desk/status") },
 ];
 

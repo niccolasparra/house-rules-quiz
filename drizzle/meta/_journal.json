@@ -36,6 +36,13 @@
       "when": 1797798307084,
       "tag": "0004_rule_lints",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797835115339,
+      "tag": "0005_change1_rule_updates",
+      "breakpoints": true
     }
   ]
 }

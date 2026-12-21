@@ -74,11 +74,22 @@ export const slugSchema = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase letters, digits and dashes")
   .max(64);
 
+const isoDate = z.iso.date();
+
 export const createAttemptSchema = z.object({
   buildingSlug: slugSchema,
   guestName: z.string().trim().min(1).max(120),
   reservationRef: z.string().trim().min(1).max(64),
+  // Stay profile (Change 1): from the reservation; car and pet are optional answers.
+  checkIn: isoDate,
+  checkOut: isoDate,
+  guestsCount: z.number().int().min(1).max(30),
+  hasCar: z.boolean().nullable().optional(),
+  hasPet: z.boolean().nullable().optional(),
 });
+
+/** The two optional start-page answers: true / false / null ("not sure"). */
+export const stayAnswersSchema = z.object({ hasCar: z.boolean().nullable(), hasPet: z.boolean().nullable() });
 
 export const answerSchema = z.object({
   selectedIndices: z.array(z.number().int().min(0).max(3)).max(4),

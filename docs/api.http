@@ -44,7 +44,7 @@ Authorization: Bearer {{adminToken}}
 # Guest flow (no login: the token is the credential)
 ###############################################################################
 
-### Create an attempt for a guest
+### Create an attempt for a guest. The stay (dates, guests) comes from the reservation; car and pet are optional
 # @name created
 POST {{base}}/attempts
 Content-Type: application/json
@@ -52,7 +52,10 @@ Content-Type: application/json
 {
   "buildingSlug": "harbor-lofts",
   "guestName": "Ana Ruiz",
-  "reservationRef": "HL-1001"
+  "reservationRef": "HL-1001",
+  "checkIn": "2026-12-22",
+  "checkOut": "2026-12-26",
+  "guestsCount": 2
 }
 
 ###
@@ -64,6 +67,12 @@ GET {{base}}/attempts/{{token}}
 
 ###
 @q1 = {{attempt.response.body.questions[0].id}}
+
+### The optional start-page answers: car, pet or service animal (true / false / null = not sure)
+PUT {{base}}/attempts/{{token}}/stay
+Content-Type: application/json
+
+{ "hasCar": true, "hasPet": null }
 @q2 = {{attempt.response.body.questions[1].id}}
 
 ### Answer a question (upsert; [] clears it)
@@ -110,6 +119,24 @@ GET {{base}}/admin/insights?building=harbor-lofts
 Authorization: Bearer {{adminToken}}
 
 ###############################################################################
+# Change 1: weekly rules check (Bearer ADMIN_TOKEN). Called by an external scheduler.
+###############################################################################
+
+### Dry run: the changes since the last check and who would be notified or skipped, with reasons. Writes nothing.
+POST {{base}}/buildings/harbor-lofts/rules-check?dryRun=true
+Authorization: Bearer {{adminToken}}
+
+### Real run: stores the new version, its tagged rule units and the changes, queues one update per affected guest.
+### Unchanged rules → { "outcome": "no_change" }; running it twice never queues a second update.
+POST {{base}}/buildings/harbor-lofts/rules-check
+Authorization: Bearer {{adminToken}}
+
+### Then on the desk (browser, Basic Auth with ADMIN_TOKEN as the password):
+###   http://localhost:3000/desk/updates/harbor-lofts   each check: changes, notified and skipped guests, why
+###   http://localhost:3000/desk/attempts/<id>          a guest's stay profile and the updates they received
+### The guest sees the same changes on their quiz page: GET {{base}}/attempts/{{token}} → "updates".
+
+###############################################################################
 # Errors (all share { "error": { "code", "message" } })
 ###############################################################################
 
@@ -124,3 +151,9 @@ POST {{base}}/attempts
 Content-Type: application/json
 
 { "buildingSlug": "Harbor Lofts!", "guestName": "" }
+
+### 400 check-out before check-in
+POST {{base}}/attempts
+Content-Type: application/json
+
+{ "buildingSlug": "harbor-lofts", "guestName": "Ana", "reservationRef": "HL-1", "checkIn": "2026-12-26", "checkOut": "2026-12-22", "guestsCount": 2 }

@@ -10,6 +10,10 @@ import { AppError } from "@/lib/errors";
 import { checkInBriefing } from "@/lib/quiz/briefing";
 import { formatPercent } from "@/lib/scoring";
 import { attemptDetail } from "@/lib/services/history";
+import { updatesForAttempt } from "@/lib/services/rules-check";
+import { attempts } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { RuleChange } from "@/components/rule-change";
 import { cn } from "@/lib/utils";
 
 function load(id: string) {
@@ -32,6 +36,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const briefing = checkInBriefing(d.questions.filter((q) => q.score !== null && q.score < d.maxPoints));
   const submitted = d.status === "submitted";
   const right = d.questions.filter((q) => q.score === d.maxPoints).length;
+  const stay = getDb()
+    .select({ checkIn: attempts.checkIn, checkOut: attempts.checkOut, guestsCount: attempts.guestsCount, hasCar: attempts.hasCar, hasPet: attempts.hasPet })
+    .from(attempts)
+    .where(eq(attempts.id, d.id))
+    .get();
+  const updates = updatesForAttempt(getDb(), d.id);
+  const answer = (v: boolean | null | undefined) => (v === true ? "yes" : v === false ? "no" : "not sure");
 
   return (
     <div className="space-y-10">
@@ -70,6 +81,30 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         <Stat label="Fully right" value={`${right} of ${d.questions.length}`} detail="partial credit on multi-answer" />
         <Stat label="Weighted score" value={submitted ? `${d.finalScore?.toFixed(1)}` : "—"} detail={`of ${(d.maxPoints * totalWeight).toFixed(1)} points`} />
       </div>
+
+      {stay?.checkIn && (
+        <p className="rise text-sm text-ink-2" style={{ animationDelay: "90ms" }}>
+          Stay {stay.checkIn} → {stay.checkOut} · {stay.guestsCount} guest{stay.guestsCount === 1 ? "" : "s"} · car: {answer(stay.hasCar)} · pet or
+          service animal: {answer(stay.hasPet)}
+        </p>
+      )}
+
+      {updates.length > 0 && (
+        <section className="rise min-w-0 space-y-4" style={{ animationDelay: "100ms" }}>
+          <SectionTitle aside={<span className="text-xs text-ink-2">Queued in the outbox; delivery is simulated</span>}>Rule updates sent</SectionTitle>
+          {updates.map((u) => (
+            <article key={u.id} className="surface space-y-4 px-5 py-4">
+              <div className="flex items-center gap-2 text-sm text-ink-2">
+                <span className="tabular-nums">{when(u.createdAt)}</span>
+                <Pill>{u.status}</Pill>
+              </div>
+              {u.changes.map((c) => (
+                <RuleChange key={c.id} change={c} showTags />
+              ))}
+            </article>
+          ))}
+        </section>
+      )}
 
       {submitted && (
         <section className="rise min-w-0 space-y-4" style={{ animationDelay: "120ms" }}>

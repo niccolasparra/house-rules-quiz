@@ -6,6 +6,7 @@ import { AppError, badRequest, conflict, notFound, unavailable } from "@/lib/err
 import { BankUnusableError, buildAttempt, type Rng } from "@/lib/quiz/build-attempt";
 import { gradeAttempt, roundPercent } from "@/lib/scoring";
 import { getBuilding, servingBank } from "./bank";
+import { updatesForAttempt, type GuestUpdate } from "./rules-check";
 
 /** 32 random bytes, base64url: unguessable, safe in a URL (as if sent in a pre-arrival email). */
 function newToken(): string {
@@ -37,9 +38,13 @@ function answersOf(db: Db, attemptId: string) {
 
 // ---------- create / retake ----------
 
+/** Stay profile. Dates and guest count come from the reservation (here: entered when the attempt is created). */
+export type StayInput = { checkIn: string; checkOut: string; guestsCount: number; hasCar?: boolean | null; hasPet?: boolean | null };
+type StayFields = Pick<Attempt, "checkIn" | "checkOut" | "guestsCount" | "hasCar" | "hasPet">;
+
 function insertAttempt(
   db: Db,
-  input: { buildingId: string; guestName: string; reservationRef: string; previousAttemptId: string | null },
+  input: { buildingId: string; guestName: string; reservationRef: string; previousAttemptId: string | null } & StayFields,
   rng?: Rng,
 ): Attempt {
   const bank = servingBank(db, input.buildingId);
@@ -69,6 +74,11 @@ function insertAttempt(
       weights: built.weights,
       servedFromFallback: bank.servedFromFallback,
       previousAttemptId: input.previousAttemptId,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      guestsCount: input.guestsCount,
+      hasCar: input.hasCar,
+      hasPet: input.hasPet,
     })
     .returning()
     .get();
@@ -76,13 +86,24 @@ function insertAttempt(
 
 export async function createAttempt(
   db: Db,
-  input: { buildingSlug: string; guestName: string; reservationRef: string },
+  input: { buildingSlug: string; guestName: string; reservationRef: string } & StayInput,
   rng?: Rng,
 ): Promise<Attempt> {
+  if (input.checkOut < input.checkIn) throw badRequest("INVALID_STAY", "checkOut must be on or after checkIn");
   const building = await getBuilding(db, input.buildingSlug);
   return insertAttempt(
     db,
-    { buildingId: building.id, guestName: input.guestName, reservationRef: input.reservationRef, previousAttemptId: null },
+    {
+      buildingId: building.id,
+      guestName: input.guestName,
+      reservationRef: input.reservationRef,
+      previousAttemptId: null,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      guestsCount: input.guestsCount,
+      hasCar: input.hasCar ?? null,
+      hasPet: input.hasPet ?? null,
+    },
     rng,
   );
 }
@@ -100,9 +121,23 @@ export function retakeAttempt(db: Db, token: string, rng?: Rng): Attempt {
       guestName: previous.guestName,
       reservationRef: previous.reservationRef,
       previousAttemptId: previous.id,
+      // Same reservation, same stay.
+      checkIn: previous.checkIn,
+      checkOut: previous.checkOut,
+      guestsCount: previous.guestsCount,
+      hasCar: previous.hasCar,
+      hasPet: previous.hasPet,
     },
     rng,
   );
+}
+
+/** The two optional start-page answers: true / false, null = "not sure". Only before submit. */
+export function saveStayAnswers(db: Db, token: string, answers: { hasCar: boolean | null; hasPet: boolean | null }) {
+  const attempt = attemptByToken(db, token);
+  if (attempt.status === "submitted") throw conflict("ATTEMPT_SUBMITTED", "This attempt is submitted and read-only");
+  db.update(attempts).set(answers).where(eq(attempts.id, attempt.id)).run();
+  return { hasCar: answers.hasCar, hasPet: answers.hasPet };
 }
 
 // ---------- read ----------
@@ -140,6 +175,9 @@ export type AttemptView = {
   answers: Record<string, number[]>;
   /** Present only after submit. */
   result: AttemptResult | null;
+  stay: { checkIn: string | null; checkOut: string | null; guestsCount: number | null; hasCar: boolean | null; hasPet: boolean | null };
+  /** Rule updates queued for this guest (Change 1), newest first. */
+  updates: GuestUpdate[];
 };
 
 export type AttemptResult = {
@@ -200,6 +238,14 @@ export function getAttemptView(db: Db, token: string): AttemptView {
     })),
     answers: Object.fromEntries(saved.map((a) => [a.questionId, a.selectedIndices])),
     result: resultOf(attempt, qs, saved),
+    stay: {
+      checkIn: attempt.checkIn,
+      checkOut: attempt.checkOut,
+      guestsCount: attempt.guestsCount,
+      hasCar: attempt.hasCar,
+      hasPet: attempt.hasPet,
+    },
+    updates: updatesForAttempt(db, attempt.id),
   };
 }
 

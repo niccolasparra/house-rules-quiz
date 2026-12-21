@@ -22,6 +22,10 @@ export function StartForm({ buildings }: { buildings: { slug: string; name: stri
       buildingSlug: data.get("building"),
       guestName: data.get("guestName"),
       reservationRef: data.get("reservationRef"),
+      // Stay profile: in production these come from the Guesty reservation.
+      checkIn: data.get("checkIn"),
+      checkOut: data.get("checkOut"),
+      guestsCount: Number(data.get("guestsCount")),
     });
     if (res.ok) router.push(res.data.url);
     else {
@@ -50,6 +54,20 @@ export function StartForm({ buildings }: { buildings: { slug: string; name: stri
         <span className="text-sm text-ink-2">Reservation reference</span>
         <input name="reservationRef" required maxLength={50} className={`${field} font-mono`} placeholder="HL-1001" />
       </label>
+      <div className="grid grid-cols-[1fr_1fr_5.5rem] gap-3">
+        <label className="block min-w-0 space-y-2">
+          <span className="text-sm text-ink-2">Check-in</span>
+          <input name="checkIn" type="date" required className={`${field} px-3`} />
+        </label>
+        <label className="block min-w-0 space-y-2">
+          <span className="text-sm text-ink-2">Check-out</span>
+          <input name="checkOut" type="date" required className={`${field} px-3`} />
+        </label>
+        <label className="block min-w-0 space-y-2">
+          <span className="text-sm text-ink-2">Guests</span>
+          <input name="guestsCount" type="number" min={1} max={30} defaultValue={2} required className={`${field} px-3 tabular-nums`} />
+        </label>
+      </div>
       {error && (
         <p role="alert" className="rounded-xl bg-error-soft px-4 py-3 text-sm text-error">
           {error}

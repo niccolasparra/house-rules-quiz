@@ -484,3 +484,36 @@ suggestions (check-in briefing from stored text only, rules-ambiguity lint with 
 The ambiguity lint found, unprompted, the exact phrase I had in mind ("Between quiet hours"), and its quote
 check means a host never sees a finding about text that is not in their rules. The check-in briefing is
 deliberately not AI-written: the desk repeats the rules' own words and the reviewed explanation, nothing new.
+
+## Change 1 — branch `change-1`: updates for guests already briefed
+
+**Asked:** "The building now updates its house rules every week. A guest who already got the pre-arrival
+message must get an update only if a rule that affects their stay changed." Definitions decided up front (what
+counts as the pre-arrival message, the stay profile, a rule unit, a change, applicability tags, one update per
+guest per version, stored text only, simulated delivery), a 1 h 30 timebox and two review stops.
+
+**Produced:**
+- Phase 1: `rule_units`, `rule_changes`, `rule_checks`, `notifications` and the stay fields on `attempts`
+  (migration 0005, insert-only triggers). `changes/units.ts` (one unit per sentence, normalized with the
+  validator's `normalizeQuote`), `changes/tags.ts` (closed enum, one LLM tagging call validated by Zod, keyword
+  then `all_stays` fallback), `changes/diff.ts` (identical text = same rule, then pairs by section + Jaccard).
+  Units are stored with every new version (generate, seed, rules check). v2 fixtures for both buildings.
+- The assistant flagged that "at least one tag matches", read literally, notifies everyone about a rule tagged
+  `[late_checkout, weekend_stay]`, and proposed restrictive vs general tags. I approved it with two precisions:
+  restrictive tags combine with OR (tested with `[car, pet]`), and the pet question names service animals.
+- Phase 2: `changes/relevance.ts`, `services/rules-check.ts` (endpoint, `npm run rules:check`, dry run), the
+  desk page `/desk/updates/<slug>`, stay and updates on the attempt detail, the optional car / pet step and the
+  "Rules updated for your stay" banner on the quiz page, stay dates on the start page.
+- A test the assistant wrote first failed and found a real gap: before any check, the baseline was the newest
+  stored version, so a v2 fetched by "generate" would never notify anyone. The baseline is now the version
+  guests were briefed on.
+- My review of phase 2 found a definition bug in my own spec: late check-out applies on the check-out day, not
+  on the nights of the stay (Pine: unavailable Sunday to Thursday, bookable Friday and Saturday). Added
+  `checkout_weekday` and `checkin_weekday` (restrictive, matched on the check-out or arrival date) and a keyword
+  rule that reads the topic of a weekday-only sentence from the sentence before it. The banner opens the first
+  time and stays folded after.
+
+**Requests:** none. Every test and the demo ran on the mock provider (keyword tags).
+
+**My notes:**
+

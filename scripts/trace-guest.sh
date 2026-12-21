@@ -7,7 +7,7 @@ j() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1
 q() { echo; echo "\$ $1"; sqlite3 -header -column "$DB" "$1"; }
 
 echo "1. create";  A=$(curl -s -X POST "$BASE/api/attempts" -H 'content-type: application/json' \
-  -d "{\"buildingSlug\":\"$SLUG\",\"guestName\":\"Trace Guest\",\"reservationRef\":\"TRACE-$(date +%s)\"}")
+  -d "{\"buildingSlug\":\"$SLUG\",\"guestName\":\"Trace Guest\",\"reservationRef\":\"TRACE-$(date +%s)\",\"checkIn\":\"$(date +%Y-%m-%d)\",\"checkOut\":\"$(date -v+3d +%Y-%m-%d 2>/dev/null || date -d '+3 days' +%Y-%m-%d)\",\"guestsCount\":2}")
 T=$(echo "$A" | j "d['token']"); echo "   token $T"
 V=$(curl -s "$BASE/api/attempts/$T"); IDS=$(echo "$V" | j "' '.join(x['id'] for x in d['questions'])")
 echo "2. answer every question (option 0)"; for id in $IDS; do

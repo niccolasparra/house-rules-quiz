@@ -3,7 +3,10 @@ import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { buildings, generationRuns, questions, ruleVersions, type Building, type Question } from "@/db/schema";
 import { AppError, conflict, notFound } from "@/lib/errors";
+import { tagAskFrom } from "@/lib/changes/tags";
 import { runPipeline, type BankRef, type PipelineDeps, type PipelineResult } from "@/lib/generation/pipeline";
+
+import { ensureUnits } from "./rule-units";
 
 export async function getBuilding(db: Db, slug: string): Promise<Building> {
   const building = db.select().from(buildings).where(eq(buildings.slug, slug)).get();
@@ -190,6 +193,9 @@ export async function generateBank(
       }
     }
   });
+
+  // Rule units and their tags (Change 1), for every stored version, even when generation failed.
+  if (ruleVersionId && !result.reusedBank) await ensureUnits(db, ruleVersionId, tagAskFrom(deps.generators), deps.log);
 
   if (result.outcome === "failed") {
     const status = result.error?.code === "NO_BANK" ? 503 : 502;

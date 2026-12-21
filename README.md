@@ -8,7 +8,8 @@ guest can see it.
 Built for the Pentice Forward Engineer challenge. Not an official Pentice product.
 
 **Pages:** `/` start (guest) · `/q/<token>` the quiz · `/desk` front desk · `/desk/bank/<slug>` questions
-against the rules text · `/desk/status` generation status. **API:** [`docs/api.http`](docs/api.http).
+against the rules text · `/desk/updates/<slug>` rule updates sent to guests (Change 1) · `/desk/status`
+generation status. **API:** [`docs/api.http`](docs/api.http).
 **Data model:** [`docs/data-model.md`](docs/data-model.md).
 
 ## HOW TO RUN
@@ -58,8 +59,37 @@ LANGFUSE_SECRET_KEY=...
 | `npm run pipeline:live` | Live smoke test of the generation pipeline against the real providers (spends requests). |
 | `npm run eval:verifier` | Corrupted-question eval: what each verification layer catches (see ASSUMPTIONS). 2 live requests; `EVAL_LLM=0` for validation only. |
 | `npm run lint:rules -- <slug>` | Rules-ambiguity lint (1 live request), stored on the served rules version. Same as the button in the bank view. |
+| `npm run rules:check -- <slug> [--dry-run]` | Rules check (Change 1): fetch the rules, store a changed version with its tagged rule units, queue one update per affected guest. `--dry-run` writes nothing. With the mock provider the tags come from the keyword map (no request); otherwise 1 tagging request per new version. |
 | `scripts/trace-guest.sh` | Against a running server: one guest created, answered, reloaded, submitted and retaken, then the rows in each table. |
 | `npm run build` / `npm start` | Production build / server. |
+
+## Change 1: updates for guests already briefed
+
+> "The building now updates its house rules every week. A guest who already got the pre-arrival message must
+> get an update only if a rule that affects their stay changed."
+
+1. Each rules version is split into rule units (one bullet or sentence) and compared with the previous version
+   after normalizing, so formatting-only edits never count as changes.
+2. Each unit carries applicability tags from a closed list (all stays, car, pet, weekend, weekday, check-out
+   day...), proposed by the LLM, validated, with a keyword and "all stays" fallback.
+3. Each guest's stay profile comes from the reservation (dates, guests) plus two optional answers (car, pet or
+   service animal); calendar tags are computed from the dates, and an unknown answer counts as relevant.
+4. A guest is notified only if their stay has not ended and a changed rule matches their profile; one message
+   per guest per new version, unique in the database, so a re-run never sends twice.
+5. The message quotes the old and new rule text verbatim, with no LLM-written text, and the desk shows who was
+   notified or skipped and why.
+
+**How it runs.** An external scheduler (cron, a scheduled job) calls `POST /api/buildings/<slug>/rules-check`
+(admin) once a week, or `npm run rules:check -- <slug>`. Unchanged hash: "no change", nothing written.
+Changed: the new version, its units and tags, the changes and one `notifications` row per affected guest
+(status `queued`) are written in one transaction, and the check is recorded with who was notified or skipped
+and why. `?dryRun=true` returns the same report and writes nothing. Regenerating the question bank stays a
+separate step (`generate`). Fixtures: `fixtures/house-rules-*-v2.md`; tests: `src/lib/changes/changes.test.ts`
+and `src/lib/services/rules-check.test.ts`.
+
+**Where to see it.** `/desk/updates/<slug>` (each check: changes with old and new quote and tags, notified and
+skipped guests with the reason), the guest's attempt detail on the desk (stay profile and updates received),
+and the guest's quiz page ("Rules updated for your stay", open the first time, folded after).
 
 ## ASSUMPTIONS
 
@@ -99,6 +129,56 @@ LANGFUSE_SECRET_KEY=...
   model). Without the keys nothing is registered and nothing is sent.
 - Each generation call has an explicit output budget of 6,000 tokens (largest real output ~4.3K). It stays
   below Groq's per-minute limit, which counts input + maximum output.
+
+### Change 1 definitions
+
+- **Already got the pre-arrival message** = the guest has an attempt (the `/q/<token>` link is the message),
+  submitted or not. A guest is one reservation reference + name; only their latest attempt gets the update, and
+  a retake keeps showing it.
+- **Their stay** = a stay profile per attempt: `checkIn`, `checkOut`, `guestsCount` (required; from the
+  reservation in production, entered on the start page here) and two optional answers on a short step before the
+  questions: "Bringing a car?" and "Bringing a pet or a service animal?" (yes / no / not sure, stored true / false
+  / null). The pet question names service animals because a guest with a service dog must not answer "no" to a
+  question about pets: Harbor's v2 changes exactly that rule.
+- **A rule** = a rule unit: one sentence of the rules document (a bullet with two sentences is two units),
+  identified by its section and its normalized text, stored per rules version (`rule_units`, insert-only).
+- **Changed** = a unit added, removed or modified. Formatting (bold, bullets vs prose, whitespace, line endings,
+  quotes) is not a change: units are compared with `normalizeQuote`, the validator's own normalizer. Identical
+  text is the same rule even if it moved to another section; the rest is paired within a section by word overlap
+  (Jaccard >= 0.5); a unit with no pair is added or removed.
+- **Affects their stay**: the stay has not ended (`checkOut >= today`) and a tag matches. Tags come from a closed
+  enum. **Precision of the definition (restrictive vs general tags):** "at least one tag matches" alone would
+  notify everyone about a rule tagged `[late_checkout, checkout_weekday]`, because any stay could ask for a late
+  check-out. So tags are of two kinds:
+  - *restrictive*: `car`, `pet`, `weekend_stay` (a Friday or Saturday **night** in the stay),
+    `weekday_specific` (a given weekday on site, e.g. pool closed on Mondays), `checkout_weekday` (the
+    **check-out day** is a given weekday), `checkin_weekday` (the **arrival day** is a given weekday) and
+    `check_in` (the guest has not arrived yet). A change with restrictive tags applies when ANY of them matches
+    (OR): a change tagged `[car, pet]` reaches guests with a car or a pet.
+  - *general*: `all_stays`, `check_out`, `late_checkout`, `smoking`, `visitors`, `children`, `group_size`. A
+    change with only general tags reaches every stay that has not ended.
+
+  The tagging prompt explains the same split. **Unknown means relevant:** car or pet "not sure" (or not
+  answered) counts as yes; a missed towed car costs more than one extra message. A modified rule carries the tags
+  of both its old and new text, so moving the pool day from Monday to Tuesday reaches stays with either day.
+- **Late check-out is read on the check-out day.** Pine Court says late check-out "is not available Sunday to
+  Thursday. On Friday and Saturday it can be booked": we read those days as the day the guest leaves
+  (`checkout_weekday`), not the nights of the stay, so a guest leaving on Friday gets the price change and one
+  leaving on Sunday does not. The wording is ambiguous ("Friday and Saturday" could mean the nights before); the
+  rules lint should flag it. `weekend_stay` stays for rules about nights (e.g. weekend noise).
+- **Tagging**: one LLM call per new rules version, constrained to the enum by the Zod schema; output that does
+  not parse or names an unknown unit id is discarded. Units the LLM did not tag fall back to a keyword map (unit
+  text, then the sentence before it for weekday-only sentences such as "On Friday and Saturday it can be booked",
+  then the section title: Parking → car, Pets → pet...), then to `all_stays`. Tags and their source (`llm`,
+  `keyword`, `default`) are stored and shown in the desk.
+- **One update per guest per new rules version**: `notifications` is unique on (attempt, version) and holds every
+  relevant change in one message; a second check of the same version stops at "no change", and the unique index
+  backs it up. The message is built from stored rule text only (before / now / new rule / removed); no
+  LLM-written text reaches the guest. `notifications` doubles as the outbox (`queued`).
+- **Baseline of a check**: the version the previous check ended on; before any check, the newest version guests
+  were briefed on. So a version that `generate` fetched first still gets its changes and updates.
+- **The quiz is not regenerated by the check.** Until an admin regenerates the bank, a guest can see the update
+  banner with the new rule above a question built from the old one. Coupling them was ruled out by the brief.
 
 ### Front-desk history and correction suggestions
 
@@ -208,8 +288,16 @@ report.
   last real run instead.
 - **Reviewing questions in the UI.** Questions the verifier marks `review` are shown in the bank view but never
   served; there is no approve/reject button. Questions are immutable by design: fixing one means regenerating.
-- **Scheduled re-fetch of the rules.** Generation runs when an admin asks (seed, desk button, API); a rules change
-  is picked up on the next generate. No cron, no webhook.
+- **Scheduler for the rules check (Change 1).** The weekly check is an endpoint and a script
+  (`POST /api/buildings/<slug>/rules-check`, `npm run rules:check`); an external scheduler (cron, a scheduled job)
+  is expected to call it. Generation still runs only when an admin asks.
+- **Change 1, also not built:**
+  - **Real Guesty sync of stay data.** Dates and guest count are typed on the start page; a changed reservation
+    (new dates) is not picked up.
+  - **A real delivery channel.** Updates are queued in the `notifications` outbox and shown on the quiz page and
+    the desk; no email or SMS provider, no `sent` / `failed` transitions.
+  - **A quiet-hours delivery window** (do not message guests at night) and **guest opt-out** from updates.
+  - **Removing questions about changed rules from the bank** before regeneration (see ASSUMPTIONS).
 - **Sending the link to guests.** The guest starts at `/`; in production the `/q/<token>` link would go out in the
   pre-arrival email. No email integration.
 - **Rate limiting and abuse protection** on the public endpoints (create attempt, save answer).

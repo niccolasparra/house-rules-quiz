@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { apiCall } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 import type { AttemptView, GuestQuestion } from "@/lib/services/attempts";
+import { StayStep, UpdatesBanner } from "./stay-step";
 import { Walkthrough, useFirstVisit } from "./walkthrough";
 
 type Screen = { kind: "question"; index: number } | { kind: "review" };
@@ -29,6 +30,14 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pendingSaves = useRef(0);
+  // The optional car / pet step, once, before the first answer (not on attempts made before Change 1).
+  const [askStay, setAskStay] = useState(
+    initial.status === "in_progress" &&
+      Object.keys(initial.answers).length === 0 &&
+      initial.stay.checkIn !== null &&
+      initial.stay.hasCar === null &&
+      initial.stay.hasPet === null,
+  );
   const showWalkthrough = useFirstVisit(view.status === "in_progress" && Object.keys(initial.answers).length === 0);
 
   useEffect(() => {
@@ -39,6 +48,17 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
     return <Result view={view} buildingName={buildingName} onRetake={retake} pending={pending} error={error} />;
   }
   if (showWalkthrough.open) return <Walkthrough onDone={showWalkthrough.close} total={view.questions.length} />;
+  if (askStay) {
+    return (
+      <StayStep
+        token={view.token}
+        onDone={(stay) => {
+          if (stay) setView({ ...view, stay: { ...view.stay, ...stay } });
+          setAskStay(false);
+        }}
+      />
+    );
+  }
 
   async function choose(q: GuestQuestion, index: number) {
     const current = answers[q.id] ?? [];
@@ -92,7 +112,7 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
     const unanswered = total - answeredCount;
     return (
       <div className="flex flex-1 flex-col gap-6 pt-6">
-        <Header buildingName={buildingName} progress={`${answeredCount} / ${total} answered`} />
+        <Header updates={view.updates} buildingName={buildingName} progress={`${answeredCount} / ${total} answered`} />
         <DisplayTitle as="h2" accent="submit" className="text-3xl sm:text-4xl">
           Ready to{" "}
         </DisplayTitle>
@@ -138,7 +158,7 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
 
   return (
     <div className="flex flex-1 flex-col gap-6 pt-6">
-      <Header
+      <Header updates={view.updates}
         buildingName={buildingName}
         progress={`${String(screen.index + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`}
         save={save}
@@ -203,9 +223,20 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
   );
 }
 
-function Header({ buildingName, progress, save }: { buildingName: string; progress: string; save?: SaveState }) {
+function Header({
+  buildingName,
+  progress,
+  save,
+  updates = [],
+}: {
+  buildingName: string;
+  progress: string;
+  save?: SaveState;
+  updates?: AttemptView["updates"];
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <>
+      <div className="flex items-baseline justify-between gap-3">
       <span className="text-sm text-ink-2">{buildingName}</span>
       <span className="flex items-baseline gap-3">
         {save && save !== "idle" && (
@@ -215,7 +246,9 @@ function Header({ buildingName, progress, save }: { buildingName: string; progre
         )}
         <MonoLabel>{progress}</MonoLabel>
       </span>
-    </div>
+      </div>
+      <UpdatesBanner updates={updates} />
+    </>
   );
 }
 
@@ -246,7 +279,7 @@ function Result({
   const byId = new Map(view.questions.map((q) => [q.id, q]));
   return (
     <div className="flex flex-col gap-8 pt-6">
-      <Header buildingName={buildingName} progress="submitted" />
+      <Header updates={view.updates} buildingName={buildingName} progress="submitted" />
 
       <section className="rise surface space-y-5 p-6">
         <div className="flex items-start justify-between gap-3">

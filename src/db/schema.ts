@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { ProviderCall } from "@/lib/generation/pipeline";
 import type { RejectionReason, TokenCounts } from "@/lib/generation/types";
+import type { UnitTag } from "@/lib/changes/tags";
 
 /** ISO-8601 UTC timestamps as text: readable in the DB and sortable. */
 const createdAt = () =>
@@ -126,6 +127,13 @@ export const attempts = sqliteTable(
     passed: integer("passed", { mode: "boolean" }),
     servedFromFallback: integer("served_from_fallback", { mode: "boolean" }).notNull(),
     previousAttemptId: text("previous_attempt_id"),
+    /** Stay profile (Change 1). Dates as YYYY-MM-DD; null only on attempts created before the change. */
+    checkIn: text("check_in"),
+    checkOut: text("check_out"),
+    guestsCount: integer("guests_count"),
+    /** Optional answers on the start page: true / false, null = "not sure" or not answered. */
+    hasCar: integer("has_car", { mode: "boolean" }),
+    hasPet: integer("has_pet", { mode: "boolean" }),
     createdAt: createdAt(),
     submittedAt: text("submitted_at"),
   },
@@ -172,6 +180,93 @@ export const ruleLints = sqliteTable(
   (t) => [index("rule_lints_rule_version").on(t.ruleVersionId, t.createdAt)],
 );
 
+/** One rule (a sentence of the rules document) of a rules version, with its applicability tags. Insert-only. */
+export const ruleUnits = sqliteTable(
+  "rule_units",
+  {
+    id: text("id").primaryKey(),
+    ruleVersionId: text("rule_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    /** Stable within a version: hash of section + normalized text. */
+    unitKey: text("unit_key").notNull(),
+    position: integer("position").notNull(),
+    section: text("section").notNull(),
+    text: text("text").notNull(),
+    normalizedText: text("normalized_text").notNull(),
+    tags: text("tags", { mode: "json" }).$type<UnitTag[]>().notNull(),
+    tagSource: text("tag_source", { enum: ["llm", "keyword", "default"] }).notNull(),
+  },
+  (t) => [uniqueIndex("rule_units_version_key").on(t.ruleVersionId, t.unitKey)],
+);
+
+/** A rule added, removed or modified between two rules versions. Insert-only. */
+export const ruleChanges = sqliteTable(
+  "rule_changes",
+  {
+    id: text("id").primaryKey(),
+    fromVersionId: text("from_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    toVersionId: text("to_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    type: text("type", { enum: ["added", "removed", "modified"] }).notNull(),
+    oldUnitId: text("old_unit_id").references(() => ruleUnits.id),
+    newUnitId: text("new_unit_id").references(() => ruleUnits.id),
+    /** Union of the old and new unit tags. */
+    tags: text("tags", { mode: "json" }).$type<UnitTag[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rule_changes_versions").on(t.fromVersionId, t.toVersionId)],
+);
+
+export type CheckGuest = { attemptId: string; guestName: string; reservationRef: string; reasons: string[] };
+export type CheckReport = { notified: CheckGuest[]; skipped: CheckGuest[] };
+
+/** One run of the rules check (dry runs are not stored). */
+export const ruleChecks = sqliteTable(
+  "rule_checks",
+  {
+    id: text("id").primaryKey(),
+    buildingId: text("building_id")
+      .notNull()
+      .references(() => buildings.id),
+    outcome: text("outcome", { enum: ["no_change", "changed", "first_version"] }).notNull(),
+    fromVersionId: text("from_version_id").references(() => ruleVersions.id),
+    toVersionId: text("to_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    changeCount: integer("change_count").notNull(),
+    report: text("report", { mode: "json" }).$type<CheckReport>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rule_checks_building_created").on(t.buildingId, t.createdAt)],
+);
+
+/**
+ * The update a guest gets for a new rules version: every relevant change in one message, built from stored
+ * rule text only. Doubles as the outbox (status "queued"; delivery is simulated). Unique per attempt and version.
+ */
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    attemptId: text("attempt_id")
+      .notNull()
+      .references(() => attempts.id),
+    toVersionId: text("to_version_id")
+      .notNull()
+      .references(() => ruleVersions.id),
+    checkId: text("check_id").references(() => ruleChecks.id),
+    changeIds: text("change_ids", { mode: "json" }).$type<string[]>().notNull(),
+    body: text("body").notNull(),
+    status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("notifications_attempt_version").on(t.attemptId, t.toVersionId)],
+);
+
 export type Building = typeof buildings.$inferSelect;
 export type RuleVersion = typeof ruleVersions.$inferSelect;
 export type Question = typeof questions.$inferSelect;
@@ -179,3 +274,7 @@ export type GenerationRun = typeof generationRuns.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;
 export type Answer = typeof answers.$inferSelect;
 export type RuleLint = typeof ruleLints.$inferSelect;
+export type RuleUnit = typeof ruleUnits.$inferSelect;
+export type RuleChange = typeof ruleChanges.$inferSelect;
+export type RuleCheck = typeof ruleChecks.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
