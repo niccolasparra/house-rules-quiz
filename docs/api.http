@@ -126,7 +126,8 @@ Authorization: Bearer {{adminToken}}
 POST {{base}}/buildings/harbor-lofts/rules-check?dryRun=true
 Authorization: Bearer {{adminToken}}
 
-### Real run: stores the new version, its tagged rule units and the changes, queues one update per affected guest.
+### Real run: stores the new version, its tagged rule units and the changes, queues one update per affected guest,
+### voids the questions of unsubmitted attempts that quote a changed rule, then regenerates the bank.
 ### Unchanged rules → { "outcome": "no_change" }; running it twice never queues a second update.
 POST {{base}}/buildings/harbor-lofts/rules-check
 Authorization: Bearer {{adminToken}}

@@ -7,6 +7,8 @@ import { getDb } from "@/db/client";
 import { tagAskFrom } from "@/lib/changes/tags";
 import { env } from "@/lib/env";
 import { generatorsFromEnv } from "@/lib/generation/providers";
+import { pipelineDepsFromEnv } from "@/lib/generation/factory";
+import { generateBank } from "@/lib/services/bank";
 import { rulesCheck } from "@/lib/services/rules-check";
 import { initTelemetry } from "@/lib/telemetry";
 
@@ -15,7 +17,16 @@ async function main() {
   const dryRun = process.argv.includes("--dry-run");
   if (!slug) throw new Error("usage: npm run rules:check -- <building-slug> [--dry-run]");
   const config = env();
-  const r = await rulesCheck(getDb(), slug, { tagAsk: tagAskFrom(generatorsFromEnv(config)), log: (m) => console.log(`  ${m}`) }, { dryRun });
+  const r = await rulesCheck(
+    getDb(),
+    slug,
+    {
+      tagAsk: tagAskFrom(generatorsFromEnv(config)),
+      log: (m) => console.log(`  ${m}`),
+      regenerate: (s) => generateBank(getDb(), s, pipelineDepsFromEnv(config, (m) => console.log(`  ${m}`))),
+    },
+    { dryRun },
+  );
   console.log(`${slug}: ${r.outcome}${dryRun ? " (dry run, nothing written)" : ""}, ${r.changes.length} change(s)`);
   for (const c of r.changes) {
     console.log(`  ${c.type} [${c.tags.map((t) => t.weekday ?? t.tag).join(", ")}] ${c.section}`);
@@ -24,6 +35,8 @@ async function main() {
   }
   for (const g of r.notified) console.log(`  notify ${g.guestName} (${g.reservationRef}): ${g.reasons.join(" | ")}`);
   for (const g of r.skipped) console.log(`  skip   ${g.guestName} (${g.reservationRef}): ${g.reasons.join(" | ")}`);
+  for (const v of r.voided) console.log(`  void   ${v.guestName}: question ${v.questionId} quotes a changed rule`);
+  if (r.bank) console.log(`  bank regenerated: ${r.bank.outcome}${r.bank.error ? ` (${r.bank.error})` : ""}`);
 }
 
 const tracing = initTelemetry(env());

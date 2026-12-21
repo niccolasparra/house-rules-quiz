@@ -1,12 +1,13 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, type Db } from "@/db/client";
-import { attempts, notifications, ruleChanges, ruleChecks, ruleVersions } from "@/db/schema";
+import { attempts, notifications, questionVoids, questions, ruleChanges, ruleChecks, ruleVersions } from "@/db/schema";
 import { changeRelevance, type StayProfile } from "@/lib/changes/relevance";
 import { mockGenerator } from "@/lib/generation/providers";
 import { HARBOR_URL, PINE_URL, fakeFetch, fixture, silent } from "@/lib/generation/test-helpers";
 import { noneVerifier } from "@/lib/generation/verifier";
-import { createAttempt, getAttemptView, retakeAttempt, saveStayAnswers, submitAttempt } from "./attempts";
+import { seededRng } from "@/lib/quiz/build-attempt";
+import { createAttempt, getAttemptView, retakeAttempt, saveAnswer, saveStayAnswers, submitAttempt } from "./attempts";
 import { createBuilding, generateBank } from "./bank";
 import { rulesCheck } from "./rules-check";
 
@@ -278,5 +279,99 @@ describe("stay answers", () => {
     expect(getAttemptView(db, a.token).stay).toMatchObject({ hasCar: null, hasPet: null });
     saveStayAnswers(db, a.token, { hasCar: false, hasPet: null });
     expect(getAttemptView(db, a.token).stay).toMatchObject({ hasCar: false, hasPet: null, checkIn: "2026-12-22" });
+  });
+});
+
+describe("stale questions after a rules change", () => {
+  const GARAGE_V2 = HARBOR_V1.replace("**$18 per night**", "**$22 per night**");
+  const garageQuestion = () => db.select().from(questions).where(sql`${questions.sourceQuote} like '%$18 per night%'`).get()!;
+
+  /** An in-progress attempt whose draw includes the garage question (seeded, so deterministic). */
+  async function attemptWithGarage(name: string) {
+    for (let seed = 1; seed < 200; seed++) {
+      const a = await createAttempt(
+        db,
+        { buildingSlug: "harbor-lofts", guestName: name, reservationRef: `R-${name}`, checkIn: "2026-12-22", checkOut: "2026-12-24", guestsCount: 2, hasCar: true },
+        seededRng(seed),
+      );
+      if (a.questionIds.includes(garageQuestion().id)) return a;
+    }
+    throw new Error("no draw includes the garage question");
+  }
+  const key = (id: string) => db.select().from(questions).where(eq(questions.id, id)).get()!;
+
+  it("voids the question that quotes a changed rule, shows the new rule, and leaves it out of score and weights", async () => {
+    const a = await attemptWithGarage("Ana");
+    const snapshot = { questionIds: [...a.questionIds], weights: [...a.weights] };
+    const r = await check("harbor-lofts", GARAGE_V2);
+    expect(r.voided.filter((v) => v.attemptId === a.id).map((v) => v.questionId)).toEqual([garageQuestion().id]);
+
+    const view = getAttemptView(db, a.token);
+    const voidedQ = view.questions.find((q) => q.voided)!;
+    expect(voidedQ.voided).toEqual({ section: "Parking", newText: expect.stringContaining("$22 per night") });
+    expect(view.questions.filter((q) => q.voided)).toHaveLength(1);
+
+    // Every kept question right except the first one; the voided one answered "with the new rule" (wrong under v1).
+    const kept = a.questionIds.map((id, i) => ({ id, w: a.weights[i] })).filter((x) => x.id !== garageQuestion().id);
+    const wrongId = kept[0].id;
+    for (const id of a.questionIds) {
+      const q = key(id);
+      const right = q.correctIndices;
+      const pick = id === garageQuestion().id || id === wrongId ? [0, 1, 2, 3].filter((i) => !right.includes(i)).slice(0, 1) : right;
+      saveAnswer(db, a.token, id, pick);
+    }
+    const result = submitAttempt(db, a.token).result!;
+
+    // Weighted over the 7 kept questions with their snapshot weights; the voided weight is not in the sum.
+    const keptWeight = kept.reduce((sum, x) => sum + x.w, 0);
+    const expected = (kept.slice(1).reduce((sum, x) => sum + x.w * 4, 0) / keptWeight / 4) * 100;
+    expect(result.percent).toBeCloseTo(expected, 10);
+    expect(result.perQuestion.find((p) => p.questionId === garageQuestion().id)).toMatchObject({ voided: true, missed: false });
+    expect(result.perQuestion.find((p) => p.questionId === wrongId)).toMatchObject({ voided: false, missed: true });
+
+    // The snapshot is untouched.
+    const after = db.select().from(attempts).where(eq(attempts.id, a.id)).get()!;
+    expect({ questionIds: after.questionIds, weights: after.weights }).toEqual(snapshot);
+  });
+
+  it("never re-grades a submitted attempt, and the database refuses a void for one", async () => {
+    const a = await attemptWithGarage("Bo");
+    const before = submitAttempt(db, a.token);
+    const r = await check("harbor-lofts", GARAGE_V2);
+    expect(r.voided.filter((v) => v.attemptId === a.id)).toEqual([]);
+    const after = getAttemptView(db, a.token);
+    expect(after.result).toEqual(before.result);
+    expect(after.questions.every((q) => q.voided === null)).toBe(true);
+    const change = db.select().from(ruleChanges).get()!;
+    expect(() =>
+      db.insert(questionVoids).values({ id: "v1", attemptId: a.id, questionId: garageQuestion().id, ruleChangeId: change.id }).run(),
+    ).toThrow(/attempt is submitted/);
+  });
+
+  it("questions quoting unchanged rules are not voided; voids are insert-only", async () => {
+    const a = await attemptWithGarage("Cy");
+    await check("harbor-lofts", GARAGE_V2);
+    const rows = db.select().from(questionVoids).where(eq(questionVoids.attemptId, a.id)).all();
+    expect(rows.map((v) => v.questionId)).toEqual([garageQuestion().id]);
+    expect(() => db.update(questionVoids).set({ questionId: "x" }).run()).toThrow(/insert-only/);
+    expect(() => db.delete(questionVoids).run()).toThrow(/insert-only/);
+  });
+
+  it("regenerates the bank after a check with changes, so new attempts use the new rules", async () => {
+    const r = await rulesCheck(
+      db,
+      "harbor-lofts",
+      {
+        tagAsk: null,
+        fetchImpl: serving(GARAGE_V2),
+        today: TODAY,
+        regenerate: (slug) => generateBank(db, slug, { generators: [mockGenerator()], verifier: noneVerifier, fetchImpl: serving(GARAGE_V2), log: silent }),
+      },
+    );
+    expect(r.bank).toMatchObject({ ruleVersionId: r.toVersionId });
+    const fresh = await createAttempt(db, { buildingSlug: "harbor-lofts", guestName: "New", reservationRef: "R-new", checkIn: "2026-12-28", checkOut: "2026-12-30", guestsCount: 1 });
+    expect(fresh.ruleVersionId).toBe(r.toVersionId);
+    // The mock's question quoting "$18 per night" no longer grounds in the new rules, so it is not served.
+    expect(fresh.questionIds.map(key).some((q) => q.sourceQuote.includes("$18"))).toBe(false);
   });
 });

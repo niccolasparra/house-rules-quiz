@@ -267,6 +267,29 @@ export const notifications = sqliteTable(
   (t) => [uniqueIndex("notifications_attempt_version").on(t.attemptId, t.toVersionId)],
 );
 
+/**
+ * A question of an unsubmitted attempt whose quoted rule changed or was removed by a rules check. It does not
+ * count: excluded from the score and the weights at submit. The attempt snapshot itself is never edited.
+ * Insert-only; never written for a submitted attempt (a trigger enforces both).
+ */
+export const questionVoids = sqliteTable(
+  "question_voids",
+  {
+    id: text("id").primaryKey(),
+    attemptId: text("attempt_id")
+      .notNull()
+      .references(() => attempts.id),
+    questionId: text("question_id")
+      .notNull()
+      .references(() => questions.id),
+    ruleChangeId: text("rule_change_id")
+      .notNull()
+      .references(() => ruleChanges.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("question_voids_attempt_question").on(t.attemptId, t.questionId)],
+);
+
 export type Building = typeof buildings.$inferSelect;
 export type RuleVersion = typeof ruleVersions.$inferSelect;
 export type Question = typeof questions.$inferSelect;
@@ -278,3 +301,4 @@ export type RuleUnit = typeof ruleUnits.$inferSelect;
 export type RuleChange = typeof ruleChanges.$inferSelect;
 export type RuleCheck = typeof ruleChecks.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
+export type QuestionVoid = typeof questionVoids.$inferSelect;

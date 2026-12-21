@@ -513,6 +513,13 @@ guest per version, stored text only, simulated delivery), a 1 h 30 timebox and t
   rule that reads the topic of a weekday-only sentence from the sentence before it. The banner opens the first
   time and stays folded after.
 
+- Follow-up (stale questions), asked after approving Change 1: a guest who follows the update banner and answers
+  with the new rule must not be marked wrong. After a check with changes the bank is regenerated with the
+  existing `generate`; questions of unsubmitted attempts whose quote overlaps a changed or removed unit are
+  voided in a new insert-only table `question_voids` (migration 0006, a trigger refuses voids on submitted
+  attempts) and left out of the score and the weight sum; the snapshot is never edited and submitted attempts
+  are never re-graded. The guest sees "Rule updated, this question does not count" with the new rule.
+
 **Requests:** none. Every test and the demo ran on the mock provider (keyword tags).
 
 **My notes:**

@@ -6,7 +6,7 @@ import { AppError, badRequest, conflict, notFound, unavailable } from "@/lib/err
 import { BankUnusableError, buildAttempt, type Rng } from "@/lib/quiz/build-attempt";
 import { gradeAttempt, roundPercent } from "@/lib/scoring";
 import { getBuilding, servingBank } from "./bank";
-import { updatesForAttempt, type GuestUpdate } from "./rules-check";
+import { updatesForAttempt, voidsOf, type ChangeView, type GuestUpdate } from "./rules-check";
 
 /** 32 random bytes, base64url: unguessable, safe in a URL (as if sent in a pre-arrival email). */
 function newToken(): string {
@@ -150,6 +150,8 @@ export type GuestQuestion = {
   options: string[];
   multi: boolean;
   weight: number;
+  /** Set when a rules update changed or removed the rule this question quotes: it does not count. */
+  voided: { section: string; newText: string | null } | null;
 };
 
 export type QuestionResult = {
@@ -160,6 +162,8 @@ export type QuestionResult = {
   correctIndices: number[];
   explanation: string;
   sourceQuote: string;
+  /** Excluded from the score and the weights (the rule changed before submit). */
+  voided: boolean;
 };
 
 export type AttemptView = {
@@ -189,7 +193,12 @@ export type AttemptResult = {
   perQuestion: QuestionResult[];
 };
 
-function resultOf(attempt: Attempt, qs: Question[], saved: ReturnType<typeof answersOf>): AttemptResult | null {
+function resultOf(
+  attempt: Attempt,
+  qs: Question[],
+  saved: ReturnType<typeof answersOf>,
+  voids: Map<string, ChangeView>,
+): AttemptResult | null {
   if (attempt.status !== "submitted") return null;
   const byQuestion = new Map(saved.map((a) => [a.questionId, a]));
   return {
@@ -200,10 +209,12 @@ function resultOf(attempt: Attempt, qs: Question[], saved: ReturnType<typeof ans
     perQuestion: qs.map((q) => {
       const a = byQuestion.get(q.id);
       const score = a?.score ?? 0;
+      const voided = voids.has(q.id);
       return {
         questionId: q.id,
         score,
-        missed: score < 4,
+        missed: !voided && score < 4,
+        voided,
         selectedIndices: a?.selectedIndices ?? [],
         correctIndices: q.correctIndices,
         explanation: q.explanation,
@@ -218,6 +229,7 @@ export function getAttemptView(db: Db, token: string): AttemptView {
   const attempt = attemptByToken(db, token);
   const qs = questionsOf(db, attempt);
   const saved = answersOf(db, attempt.id);
+  const voids = voidsOf(db, attempt.id);
   return {
     token: attempt.token,
     status: attempt.status,
@@ -235,9 +247,10 @@ export function getAttemptView(db: Db, token: string): AttemptView {
       options: q.options,
       multi: q.multi,
       weight: attempt.weights[i],
+      voided: voids.has(q.id) ? { section: voids.get(q.id)!.section, newText: voids.get(q.id)!.newText } : null,
     })),
     answers: Object.fromEntries(saved.map((a) => [a.questionId, a.selectedIndices])),
-    result: resultOf(attempt, qs, saved),
+    result: resultOf(attempt, qs, saved, voids),
     stay: {
       checkIn: attempt.checkIn,
       checkOut: attempt.checkOut,
@@ -285,9 +298,18 @@ export function saveAnswer(db: Db, token: string, questionId: string, selected: 
 export function submitAttempt(db: Db, token: string): AttemptView {
   const attempt = attemptByToken(db, token);
   if (attempt.status === "submitted") throw conflict("ATTEMPT_SUBMITTED", "This attempt is already submitted");
-  const qs = questionsOf(db, attempt);
+  const all = questionsOf(db, attempt);
   const saved = new Map(answersOf(db, attempt.id).map((a) => [a.questionId, a.selectedIndices]));
-  const grade = gradeAttempt(qs, Object.fromEntries(saved), attempt.weights);
+  // Voided questions (their rule changed) are left out of the score and the weight sum; the others keep the
+  // weight frozen in the snapshot. The snapshot itself is not touched.
+  const voids = voidsOf(db, attempt.id);
+  const kept = all.map((q, i) => ({ q, w: attempt.weights[i] })).filter((x) => !voids.has(x.q.id));
+  if (kept.length === 0) throw conflict("ALL_VOIDED", "Every question of this briefing quotes a rule that changed; start a new one");
+  const grade = gradeAttempt(
+    kept.map((x) => x.q),
+    Object.fromEntries(saved),
+    kept.map((x) => x.w),
+  );
   const submittedAt = now();
 
   db.transaction((tx) => {

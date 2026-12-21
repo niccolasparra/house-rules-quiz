@@ -13,6 +13,8 @@ import type { Db } from "@/db/client";
 import {
   attempts,
   notifications,
+  questions,
+  questionVoids,
   ruleChanges,
   ruleChecks,
   ruleUnits,
@@ -27,6 +29,7 @@ import { changeRelevance } from "@/lib/changes/relevance";
 import type { TagAsk, UnitTag } from "@/lib/changes/tags";
 import { AppError } from "@/lib/errors";
 import { RulesFetchError, fetchRules } from "@/lib/generation/fetch-rules";
+import { normalizeQuote } from "@/lib/generation/normalize";
 import { getBuilding } from "./bank";
 import { draftUnits, ensureUnits, unitsOf } from "./rule-units";
 
@@ -36,7 +39,14 @@ export type CheckDeps = {
   log?: (m: string) => void;
   /** YYYY-MM-DD; defaults to today (UTC). */
   today?: string;
+  /**
+   * Regenerate the bank after a check with changes, so new attempts use the new rules (the existing
+   * "generate"). Omitted in most tests. A failure is reported, never thrown: the updates are already queued.
+   */
+  regenerate?: (slug: string) => Promise<{ outcome: string; ruleVersionId: string | null }>;
 };
+
+export type VoidView = { attemptId: string; guestName: string; questionId: string; changeId: string | null };
 
 export type ChangeView = {
   id: string | null;
@@ -57,7 +67,17 @@ export type CheckResult = {
   changes: ChangeView[];
   notified: CheckGuest[];
   skipped: CheckGuest[];
+  /** Questions of unsubmitted attempts that quote a changed or removed rule: they no longer count. */
+  voided: VoidView[];
+  /** The bank regeneration that followed the check (null when not run). */
+  bank: { outcome: string; ruleVersionId: string | null; error?: string } | null;
 };
+
+/** A question is stale when its quote overlaps a rule unit that changed or was removed. */
+export function quoteHitsUnit(sourceQuote: string, unitNormalized: string): boolean {
+  const q = normalizeQuote(sourceQuote);
+  return q.length > 0 && (unitNormalized.includes(q) || q.includes(unitNormalized));
+}
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
@@ -139,7 +159,7 @@ export async function rulesCheck(db: Db, slug: string, deps: CheckDeps, { dryRun
   }
 
   const baseline = baselineVersion(db, building.id);
-  const base = { dryRun, contentHash: fetched.contentHash, notified: [], skipped: [] };
+  const base = { dryRun, contentHash: fetched.contentHash, notified: [], skipped: [], voided: [], bank: null };
   if (baseline && baseline.contentHash === fetched.contentHash) {
     return { ...base, outcome: "no_change", checkId: null, fromVersionId: baseline.id, toVersionId: baseline.id, changes: [] };
   }
@@ -191,9 +211,27 @@ export async function rulesCheck(db: Db, slug: string, deps: CheckDeps, { dryRun
     }
   }
 
+  // Stale questions: unsubmitted attempts whose question quotes a rule that changed or was removed.
+  const stale = diff.map((c, i) => ({ c, i })).filter((x) => x.c.oldUnit !== null);
+  const voided: VoidView[] = [];
+  if (stale.length > 0) {
+    const open = db
+      .select()
+      .from(attempts)
+      .where(and(eq(attempts.buildingId, building.id), eq(attempts.status, "in_progress")))
+      .all();
+    for (const a of open) {
+      const qs = db.select({ id: questions.id, sourceQuote: questions.sourceQuote }).from(questions).where(inArray(questions.id, a.questionIds)).all();
+      for (const q of qs) {
+        const hit = stale.find((x) => quoteHitsUnit(q.sourceQuote, x.c.oldUnit!.normalizedText));
+        if (hit) voided.push({ attemptId: a.id, guestName: a.guestName, questionId: q.id, changeId: dryRun ? null : changeIds[hit.i] });
+      }
+    }
+  }
+
   const outcome: CheckResult["outcome"] = baseline ? "changed" : "first_version";
   if (dryRun) {
-    return { ...base, outcome, checkId: null, fromVersionId: baseline?.id ?? null, toVersionId: existing?.id ?? null, changes, notified, skipped };
+    return { ...base, outcome, checkId: null, fromVersionId: baseline?.id ?? null, toVersionId: existing?.id ?? null, changes, notified, skipped, voided };
   }
 
   const checkId = randomUUID();
@@ -240,8 +278,23 @@ export async function rulesCheck(db: Db, slug: string, deps: CheckDeps, { dryRun
         .values({ id: randomUUID(), attemptId: m.attemptId, toVersionId, checkId, changeIds: m.changeIds, body: m.body })
         .onConflictDoNothing()
         .run();
+    for (const v of voided)
+      tx.insert(questionVoids)
+        .values({ id: randomUUID(), attemptId: v.attemptId, questionId: v.questionId, ruleChangeId: v.changeId! })
+        .onConflictDoNothing()
+        .run();
   });
-  return { ...base, outcome, checkId, fromVersionId: baseline?.id ?? null, toVersionId, changes, notified, skipped };
+
+  // New attempts should use the new rules: regenerate the bank (reuses "generate"; separate from the updates).
+  let bank: CheckResult["bank"] = null;
+  if (diff.length > 0 && deps.regenerate) {
+    try {
+      bank = await deps.regenerate(slug);
+    } catch (err) {
+      bank = { outcome: "failed", ruleVersionId: null, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  return { ...base, outcome, checkId, fromVersionId: baseline?.id ?? null, toVersionId, changes, notified, skipped, voided, bank };
 }
 
 // ---------- reads for the desk and the guest ----------
@@ -280,6 +333,16 @@ export async function checksOf(db: Db, slug: string) {
     .orderBy(desc(ruleChecks.createdAt), desc(sql`${ruleChecks}.rowid`))
     .all();
   return { building, checks: rows.map((c) => ({ ...c, changes: changesBetween(db, c.fromVersionId, c.toVersionId) })) };
+}
+
+/** Voided questions of an attempt, with the change that voided each (for the guest and the desk). */
+export function voidsOf(db: Db, attemptId: string): Map<string, ChangeView> {
+  const rows = db.select().from(questionVoids).where(eq(questionVoids.attemptId, attemptId)).all();
+  if (rows.length === 0) return new Map();
+  const changes = new Map(
+    withTexts(db, db.select().from(ruleChanges).where(inArray(ruleChanges.id, rows.map((r) => r.ruleChangeId))).all()).map((c) => [c.id!, c]),
+  );
+  return new Map(rows.map((r) => [r.questionId, changes.get(r.ruleChangeId)!]));
 }
 
 export type GuestUpdate = { id: string; createdAt: string; status: string; body: string; changes: ChangeView[] };

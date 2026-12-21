@@ -10,7 +10,7 @@ import { AppError } from "@/lib/errors";
 import { checkInBriefing } from "@/lib/quiz/briefing";
 import { formatPercent } from "@/lib/scoring";
 import { attemptDetail } from "@/lib/services/history";
-import { updatesForAttempt } from "@/lib/services/rules-check";
+import { updatesForAttempt, voidsOf } from "@/lib/services/rules-check";
 import { attempts } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { RuleChange } from "@/components/rule-change";
@@ -42,6 +42,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     .where(eq(attempts.id, d.id))
     .get();
   const updates = updatesForAttempt(getDb(), d.id);
+  const voids = voidsOf(getDb(), d.id);
   const answer = (v: boolean | null | undefined) => (v === true ? "yes" : v === false ? "no" : "not sure");
 
   return (
@@ -142,7 +143,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                         <span className="mr-2 text-ink-2 tabular-nums">{q.position}</span>
                         {q.stem}
                       </p>
-                      {q.score === null ? (
+                      {voids.has(q.id) ? (
+                        <Pill tone="gold">Rule updated, not counted</Pill>
+                      ) : q.score === null ? (
                         <Pill>—</Pill>
                       ) : (
                         <Pill tone={full ? "ok" : q.score > 0 ? "gold" : "error"}>

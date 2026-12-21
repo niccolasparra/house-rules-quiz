@@ -43,6 +43,13 @@
       "when": 1797835115339,
       "tag": "0005_change1_rule_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797836360745,
+      "tag": "0006_question_voids",
+      "breakpoints": true
     }
   ]
 }

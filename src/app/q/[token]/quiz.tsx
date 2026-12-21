@@ -106,7 +106,8 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
   }
 
   const total = view.questions.length;
-  const answeredCount = view.questions.filter((q) => answers[q.id]?.length > 0).length;
+  // A voided question (its rule changed) needs no answer.
+  const answeredCount = view.questions.filter((q) => q.voided || answers[q.id]?.length > 0).length;
 
   if (screen.kind === "review") {
     const unanswered = total - answeredCount;
@@ -118,7 +119,7 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
         </DisplayTitle>
         <ol className="divide-y divide-border rounded-2xl bg-card">
           {view.questions.map((q, i) => {
-            const done = answers[q.id]?.length > 0;
+            const done = q.voided !== null || answers[q.id]?.length > 0;
             return (
               <li key={q.id}>
                 <button
@@ -128,7 +129,9 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
                 >
                   <MonoLabel className="pt-0.5">{String(i + 1).padStart(2, "0")}</MonoLabel>
                   <span className="flex-1 text-sm leading-snug">{q.stem}</span>
-                  <MonoLabel className={done ? "text-gold" : "text-error"}>{done ? "answered" : "empty"}</MonoLabel>
+                  <MonoLabel className={q.voided ? "text-ink-2" : done ? "text-gold" : "text-error"}>
+                    {q.voided ? "not counted" : done ? "answered" : "empty"}
+                  </MonoLabel>
                 </button>
               </li>
             );
@@ -169,9 +172,19 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
       <div className="space-y-3">
         <MonoLabel className="uppercase">{q.section}</MonoLabel>
         <h2 className="text-xl leading-snug font-medium text-ink sm:text-2xl">{q.stem}</h2>
-        <p className="text-sm text-ink-2">{q.multi ? "Select every true statement." : "Choose one answer."}</p>
+        {!q.voided && <p className="text-sm text-ink-2">{q.multi ? "Select every true statement." : "Choose one answer."}</p>}
       </div>
-      <div role={q.multi ? "group" : "radiogroup"} aria-label={q.stem} className="space-y-3">
+      {q.voided && (
+        <div role="note" className="space-y-2 rounded-2xl border border-gold/40 bg-gold-soft/50 px-4 py-3">
+          <p className="text-sm font-medium text-ink">Rule updated, this question does not count</p>
+          {q.voided.newText ? (
+            <p className="border-l-2 border-gold/70 pl-3 text-sm text-ink">“{q.voided.newText}”</p>
+          ) : (
+            <p className="text-sm text-ink-2">The rule this question was about was removed.</p>
+          )}
+        </div>
+      )}
+      <div role={q.multi ? "group" : "radiogroup"} aria-label={q.stem} className={cn("space-y-3", q.voided && "hidden")}>
         {q.options.map((option, i) => {
           const on = selected.includes(i);
           return (
@@ -216,7 +229,7 @@ export function Quiz({ initial, buildingName }: { initial: AttemptView; building
           className="flex-1"
           onClick={() => setScreen(isLast ? { kind: "review" } : { kind: "question", index: screen.index + 1 })}
         >
-          {isLast ? "Review answers" : selected.length ? "Next" : "Skip for now"}
+          {isLast ? "Review answers" : selected.length || q.voided ? "Next" : "Skip for now"}
         </Button>
       </div>
     </div>
@@ -275,7 +288,8 @@ function Result({
 }) {
   const result = view.result!;
   const missed = result.perQuestion.filter((r) => r.missed);
-  const fullyRight = result.perQuestion.length - missed.length;
+  const counted = result.perQuestion.filter((r) => !r.voided);
+  const fullyRight = counted.length - missed.length;
   const byId = new Map(view.questions.map((q) => [q.id, q]));
   return (
     <div className="flex flex-col gap-8 pt-6">
@@ -308,7 +322,8 @@ function Result({
           </div>
           <div className="flex justify-between text-xs text-ink-2">
             <span>
-              {fullyRight} of {result.perQuestion.length} fully right
+              {fullyRight} of {counted.length} fully right
+              {counted.length < result.perQuestion.length && ` · ${result.perQuestion.length - counted.length} did not count (rule updated)`}
             </span>
             <span>75% to pass</span>
           </div>
